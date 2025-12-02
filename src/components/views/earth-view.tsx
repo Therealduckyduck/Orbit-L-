@@ -140,6 +140,8 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       const satMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const satMesh = new THREE.Mesh(satGeometry, satMaterial);
       satMesh.userData = { satellite }; // Store satellite data
+      const initialPosition = getSatellitePosition(satellite, Date.now());
+      satMesh.position.copy(initialPosition);
       satelliteGroup.add(satMesh);
 
       const labelDiv = document.createElement('div');
@@ -243,23 +245,21 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         }
     }
 
-    const clock = new THREE.Clock();
-    let arrowAnimationTime = 0;
     // Animation loop
-    const animate = (time: number) => {
+    const animate = () => {
       animationFrameIdRef.current = requestAnimationFrame(animate);
-      const delta = clock.getDelta();
-      arrowAnimationTime += delta;
       
-      satelliteObjectsRef.current.forEach(({ mesh, satellite, arrows }) => {
+      const selectedSatObject = satelliteObjectsRef.current.find(s => s.satellite.id === selectedSatellite?.id);
+
+      if (selectedSatObject) {
+        const { mesh, satellite, arrows } = selectedSatObject;
         const position = getSatellitePosition(satellite, Date.now());
         mesh.position.copy(position);
 
         const arrowSpeed = 50 / satellite.period;
         arrows.children.forEach((arrow, index) => {
-            const numPoints = 360;
             const periodInSeconds = satellite.period * 60;
-            const timeOffset = (arrowAnimationTime + (index * periodInSeconds / arrows.children.length)) * 1000;
+            const timeOffset = (Date.now()/1000 + (index * periodInSeconds / arrows.children.length)) * 1000;
             const pos = getSatellitePosition(satellite, timeOffset);
             arrow.position.copy(pos);
 
@@ -268,12 +268,13 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
             arrow.lookAt(nextPos);
             arrow.rotateX(Math.PI / 2);
         });
-      });
+      }
+
 
       renderer.render(scene, camera);
       labelRenderer.render(scene, camera);
     };
-    animate(0);
+    animate();
 
     // Resize handler
     const handleResize = () => {
@@ -324,6 +325,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         labelRendererRef.current = undefined;
       }
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onSatelliteClick]);
 
   useEffect(() => {
@@ -344,6 +346,13 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
   useEffect(() => {
     satelliteObjectsRef.current.forEach(({ mesh, satellite, line, label, arrows }) => {
       const isSelected = selectedSatellite?.id === satellite.id;
+      
+      // Update non-selected satellites to a static position
+      if (!isSelected) {
+          const staticPosition = getSatellitePosition(satellite, 0); // Position at time 0
+          mesh.position.copy(staticPosition);
+      }
+
       (mesh.material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0xffffff);
       (mesh.scale).set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
       (line.material as THREE.LineBasicMaterial).opacity = isSelected ? 0.9 : 0.3;
@@ -369,3 +378,4 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     </div>
   );
 }
+
