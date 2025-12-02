@@ -7,9 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 export default function LandingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur-sm sm:px-6">
-        <Link href="/" className="flex items-center gap-2">
-          <Image src="/logo.png" alt="Orbital Gaze Logo" width={40} height={40} className="rounded-full" />
+      <header className="sticky top-0 z-50 flex h-20 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur-sm sm:px-6">
+        <div className="w-24"></div> {/* Spacer */}
+        <Link href="/" className="flex flex-col items-center gap-2 text-center">
+          <Image src="/logo.png" alt="Orbital Gaze Logo" width={56} height={56} className="rounded-full" />
           <span className="text-xl font-bold tracking-tighter">Orbital Gaze</span>
         </Link>
         <Button asChild>

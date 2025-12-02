@@ -26,8 +26,9 @@ export function AppClient() {
         });
       },
       () => {
-        console.warn('Could not get user location. Defaulting to (0,0).');
-        setUserLocation({ latitude: 0, longitude: 0 });
+        console.warn('Could not get user location. Defaulting to Greenwich.');
+        // Default to Greenwich, London
+        setUserLocation({ latitude: 51.4779, longitude: -0.0015 });
       }
     );
   }, []);
@@ -54,7 +55,7 @@ export function AppClient() {
             {view === 'earth' ? (
               <EarthView onSatelliteClick={handleSelectSatellite} selectedSatellite={selectedSatellite} userLocation={userLocation} />
             ) : (
-              <ArView selectedSatellite={selectedSatellite} />
+              <ArView selectedSatellite={selectedSatellite} userLocation={userLocation} />
             )}
           </div>
         </div>
