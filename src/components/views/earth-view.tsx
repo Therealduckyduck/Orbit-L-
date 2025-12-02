@@ -18,6 +18,8 @@ const EARTH_RADIUS = 6371; // Visual radius in the scene, not real km
 export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }: EarthViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const userMarkerRef = useRef<THREE.Mesh>();
+  const masterGroupRef = useRef<THREE.Group>(new THREE.Group());
+
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -30,6 +32,9 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
+
+    const masterGroup = masterGroupRef.current;
+    scene.add(masterGroup);
 
     // Lighting
     scene.add(new THREE.AmbientLight(0xcccccc));
@@ -47,7 +52,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       specular: new THREE.Color('grey'),
     });
     const earth = new THREE.Mesh(earthGeometry, earthMaterial);
-    scene.add(earth);
+    masterGroup.add(earth);
 
     // Starfield
     const starfieldTexture = new THREE.TextureLoader().load('https://unpkg.com/three-globe@2.27.2/example/img/night-sky.png');
@@ -62,12 +67,12 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     const userMarkerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
     const userMarker = new THREE.Mesh(userMarkerGeometry, userMarkerMaterial);
     userMarker.visible = false;
-    scene.add(userMarker);
+    masterGroup.add(userMarker);
     userMarkerRef.current = userMarker;
 
     // Satellites and Orbits
     const satelliteGroup = new THREE.Group();
-    scene.add(satelliteGroup);
+    masterGroup.add(satelliteGroup);
 
     const satelliteObjects: { mesh: THREE.Mesh; satellite: Satellite, line: THREE.Line }[] = [];
     satellites.forEach(satellite => {
@@ -95,6 +100,8 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     // Controls
     let isDragging = false;
     let previousMousePosition = { x: 0, y: 0 };
+    let clickTimeout: number | null = null;
+
 
     const getPointerPosition = (e: MouseEvent | TouchEvent) => {
         if (e instanceof MouseEvent) {
@@ -107,11 +114,25 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         return { x: 0, y: 0 };
     }
 
-    const onPointerDown = (e: MouseEvent | TouchEvent) => { 
-        isDragging = true; 
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+        isDragging = false;
         previousMousePosition = getPointerPosition(e);
+        clickTimeout = window.setTimeout(() => {
+          isDragging = true;
+        }, 200);
     };
-    const onPointerUp = () => { isDragging = false; };
+
+    const onPointerUp = (e: MouseEvent | TouchEvent) => {
+        if(clickTimeout) {
+          clearTimeout(clickTimeout);
+          clickTimeout = null;
+        }
+        if (!isDragging) {
+           onClick(e);
+        }
+        isDragging = false; 
+    };
+
     const onPointerMove = (e: MouseEvent | TouchEvent) => {
       if (!isDragging) return;
       const pos = getPointerPosition(e);
@@ -123,20 +144,13 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         0, 'YXZ'
       ));
 
-      const combinedGroup = new THREE.Group();
-      combinedGroup.add(earth);
-      combinedGroup.add(satelliteGroup);
-      if (userMarkerRef.current) {
-        combinedGroup.add(userMarkerRef.current);
-      }
-
-      combinedGroup.quaternion.multiplyQuaternions(rotationQuaternion, combinedGroup.quaternion);
+      masterGroup.quaternion.multiplyQuaternions(rotationQuaternion, masterGroup.quaternion);
 
       previousMousePosition = pos;
     };
     const onWheel = (e: WheelEvent) => {
-        camera.position.z += e.deltaY * 10;
-        camera.position.z = Math.max(7000, Math.min(50000, camera.position.z));
+        camera.position.z += e.deltaY * 20;
+        camera.position.z = Math.max(7000, Math.min(100000, camera.position.z));
     };
     
     mount.addEventListener('mousedown', onPointerDown as EventListener);
@@ -144,26 +158,29 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     mount.addEventListener('mouseleave', onPointerUp as EventListener);
     mount.addEventListener('mousemove', onPointerMove as EventListener);
 
-    mount.addEventListener('touchstart', onPointerDown as EventListener);
+    mount.addEventListener('touchstart', onPointerDown as EventListener, { passive: false });
     mount.addEventListener('touchend', onPointerUp as EventListener);
     mount.addEventListener('touchmove', onPointerMove as EventListener);
 
     mount.addEventListener('wheel', onWheel);
 
     const raycaster = new THREE.Raycaster();
-    const mouse = new THREE.Vector2();
-    const onClick = (event: MouseEvent) => {
-        if (isDragging) return;
+    const pointer = new THREE.Vector2();
+
+    const onClick = (event: MouseEvent | TouchEvent) => {
+        const pos = getPointerPosition(event);
         const rect = renderer.domElement.getBoundingClientRect();
-        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(mouse, camera);
-        const intersects = raycaster.intersectObjects(satelliteObjects.map(s => s.mesh));
+        pointer.x = ((pos.x) / rect.width) * 2 - 1;
+        pointer.y = -((pos.y) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        
+        const satMeshes = satelliteObjects.map(s => s.mesh);
+        const intersects = raycaster.intersectObjects(satMeshes);
+        
         if (intersects.length > 0) {
             onSatelliteClick(intersects[0].object.userData.satellite);
         }
     }
-    mount.addEventListener('click', onClick);
 
 
     // Animation loop
@@ -205,10 +222,10 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       mount.removeEventListener('touchend', onPointerUp as EventListener);
       mount.removeEventListener('touchmove', onPointerMove as EventListener);
       mount.removeEventListener('wheel', onWheel);
-      mount.removeEventListener('click', onClick);
       if (mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
       }
+      masterGroup.clear();
     };
   }, [selectedSatellite, onSatelliteClick]);
 
