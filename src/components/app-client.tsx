@@ -55,11 +55,7 @@ export function AppClient() {
               <ArView selectedSatellite={selectedSatellite} userLocation={userLocation} />
             )}
             <div className="absolute top-4 left-4 md:hidden">
-              <SidebarTrigger asChild>
-                <Button variant="ghost" size="icon">
-                  <PanelLeft />
-                </Button>
-              </SidebarTrigger>
+              <SidebarTrigger />
             </div>
           </div>
         </div>
