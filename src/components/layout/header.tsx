@@ -40,7 +40,7 @@ export function Header({ view, setView, selectedSatellite }: HeaderProps) {
   return (
     <header className="relative z-10 flex h-16 items-center justify-between border-b border-border bg-background/50 px-4 backdrop-blur-sm sm:px-6">
       <div className="flex items-center gap-4">
-        <SidebarTrigger className="hidden md:flex" />
+        <SidebarTrigger />
         <div className="flex items-center gap-2">
             <Image src="/logo.png" alt="OrbiT-L Logo" width={32} height={32} className="rounded-full" />
             <h1 className="text-xl font-bold tracking-tighter sm:text-2xl">OrbiT-L</h1>

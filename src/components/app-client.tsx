@@ -9,7 +9,7 @@ import { ArView } from '@/components/views/ar-view';
 import { Header } from '@/components/layout/header';
 import { SatelliteList } from '@/components/satellite-list';
 import { SatelliteInfoPanel } from '@/components/ui/satellite-info-panel';
-import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Loader2 } from 'lucide-react';
 
 export function AppClient() {
@@ -61,9 +61,6 @@ export function AppClient() {
         <div className="flex flex-col h-full">
           <Header view={view} setView={setView} selectedSatellite={selectedSatellite} />
           <div className="flex-1 relative">
-            <div className="absolute top-4 left-4 z-20 md:hidden">
-              <SidebarTrigger />
-            </div>
             {view === 'earth' ? (
               <EarthView onSatelliteClick={handleSelectSatellite} selectedSatellite={selectedSatellite} userLocation={userLocation} />
             ) : (
