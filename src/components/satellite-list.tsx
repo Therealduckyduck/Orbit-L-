@@ -1,10 +1,11 @@
+
 "use client";
 
 import type { Satellite } from '@/lib/satellites';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { SidebarHeader, SidebarGroup, SidebarGroupLabel } from './ui/sidebar';
+import { SidebarHeader, SidebarGroup, SidebarGroupLabel, SidebarTrigger } from './ui/sidebar';
 
 type SatelliteListProps = {
   satellites: Satellite[];
@@ -15,8 +16,9 @@ type SatelliteListProps = {
 export function SatelliteList({ satellites, selectedSatellite, onSelect }: SatelliteListProps) {
   return (
     <div className="flex h-full flex-col">
-       <SidebarHeader>
+       <SidebarHeader className="flex items-center justify-between">
         <h2 className="text-lg font-semibold tracking-tight">Observatories</h2>
+        <SidebarTrigger />
       </SidebarHeader>
       <ScrollArea className="flex-1">
         <SidebarGroup>
