@@ -371,3 +371,5 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     </div>
   );
 }
+
+    
