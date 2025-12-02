@@ -1,0 +1,61 @@
+"use client";
+
+import type { Dispatch, SetStateAction } from 'react';
+import { Button } from '@/components/ui/button';
+import { Globe, View } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { Satellite } from '@/lib/satellites';
+import { SidebarTrigger } from '../ui/sidebar';
+
+type HeaderProps = {
+  view: 'earth' | 'ar';
+  setView: Dispatch<SetStateAction<'earth' | 'ar'>>;
+  selectedSatellite: Satellite | null;
+};
+
+export function Header({ view, setView, selectedSatellite }: HeaderProps) {
+  return (
+    <header className="relative z-10 flex h-16 items-center justify-between border-b border-border bg-background/50 px-4 backdrop-blur-sm sm:px-6">
+      <div className="flex items-center gap-4">
+        <SidebarTrigger className="hidden md:flex" />
+        <h1 className="text-xl font-bold tracking-tighter sm:text-2xl">Orbital Gaze</h1>
+      </div>
+
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/80 p-1">
+        <div className="flex items-center">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setView('earth')}
+            className={cn('rounded-full', {
+              'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground': view === 'earth',
+            })}
+          >
+            <Globe className="mr-2 h-4 w-4" />
+            Earth
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setView('ar')}
+            className={cn('rounded-full', {
+              'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground': view === 'ar',
+            })}
+          >
+            <View className="mr-2 h-4 w-4" />
+            AR
+          </Button>
+        </div>
+      </div>
+      
+      <div className="hidden items-center gap-2 text-right md:flex">
+        {selectedSatellite && (
+          <div>
+            <p className="font-semibold">{selectedSatellite.name}</p>
+            <p className="text-sm text-muted-foreground">{selectedSatellite.orbitType}</p>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
