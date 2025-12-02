@@ -8,7 +8,6 @@ import { Compass, Ban } from 'lucide-react';
 
 type ArViewProps = {
   selectedSatellite: Satellite | null;
-  userLocation: { latitude: number; longitude: number } | null;
 };
 
 export function ArView({ selectedSatellite }: ArViewProps) {

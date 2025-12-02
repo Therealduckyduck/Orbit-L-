@@ -9,7 +9,7 @@ import { ArView } from '@/components/views/ar-view';
 import { Header } from '@/components/layout/header';
 import { SatelliteList } from '@/components/satellite-list';
 import { SatelliteInfoPanel } from '@/components/ui/satellite-info-panel';
-import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Button } from './ui/button';
 import { PanelLeft } from 'lucide-react';
 
@@ -45,6 +45,9 @@ export function AppClient() {
         <SidebarContent>
           <SatelliteList satellites={satellites} onSelect={handleSelectSatellite} selectedSatellite={selectedSatellite} />
         </SidebarContent>
+        <SidebarFooter className="hidden md:flex">
+          <SidebarTrigger />
+        </SidebarFooter>
       </Sidebar>
       <SidebarInset>
         <div className="flex flex-col h-full">
@@ -53,7 +56,7 @@ export function AppClient() {
             {view === 'earth' ? (
               <EarthView onSatelliteClick={handleSelectSatellite} selectedSatellite={selectedSatellite} userLocation={userLocation} />
             ) : (
-              <ArView selectedSatellite={selectedSatellite} userLocation={userLocation} />
+              <ArView selectedSatellite={selectedSatellite} />
             )}
             <div className="absolute top-4 left-4 z-20">
               <SidebarTrigger />
@@ -65,5 +68,3 @@ export function AppClient() {
     </SidebarProvider>
   );
 }
-
-    
