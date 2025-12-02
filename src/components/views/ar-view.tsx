@@ -106,10 +106,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 2000);
     cameraRef.current = camera;
     
-    const deviceControls = new THREE.Object3D();
-    scene.add(deviceControls);
-    deviceControls.add(camera);
-    
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(mount.clientWidth, mount.clientHeight);
