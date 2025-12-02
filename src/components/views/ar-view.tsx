@@ -31,7 +31,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
   const [zoom, setZoom] = useState(1);
 
   const requestPermissions = async () => {
-    if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+    if (typeof window !== 'undefined' && typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
       try {
         const permissionState = await (DeviceOrientationEvent as any).requestPermission();
         setOrientationPermission(permissionState);
@@ -71,7 +71,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     // Initial check for permission API
     if (orientationPermission === null) {
       setIsLoading(false);
-      if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+      if (typeof window !== 'undefined' && typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
         setOrientationPermission('prompt');
       } else {
         setOrientationPermission('granted');
