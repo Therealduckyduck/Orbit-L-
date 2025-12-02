@@ -1,3 +1,4 @@
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -7,12 +8,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 export default function LandingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-50 flex h-20 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur-sm sm:px-6">
+      <header className="sticky top-0 z-50 flex h-24 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur-sm sm:px-6">
         <div className="w-24"></div> {/* Spacer */}
-        <Link href="/" className="flex flex-col items-center gap-2 text-center">
-          <Image src="/logo.png" alt="Orbital Gaze Logo" width={56} height={56} className="rounded-full" />
-          <span className="text-xl font-bold tracking-tighter">Orbital Gaze</span>
-        </Link>
+        <div className="flex flex-col items-center text-center">
+            <Link href="/" className="flex flex-col items-center gap-2">
+              <Image src="/logo.png" alt="Orbital Gaze Logo" width={56} height={56} className="rounded-full" />
+              <span className="text-xl font-bold tracking-tighter">Orbital Gaze</span>
+            </Link>
+            <p className="mt-1 text-xs text-muted-foreground italic">"without light, no one would be afraid of the dark" For Doni.</p>
+        </div>
         <Button asChild>
           <Link href="/app">
             Launch App <ArrowRight className="ml-2 h-4 w-4" />
