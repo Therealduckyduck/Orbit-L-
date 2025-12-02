@@ -19,6 +19,7 @@ export type CelestialPositions = {
     sun: SunPosition;
     moon: MoonPosition;
     timestamp: string;
+    isDaylight: boolean;
 };
 
 
@@ -131,13 +132,15 @@ export function getCelestialPositions(latitude: number, longitude: number, times
 
     sun.altitude = Math.min(90, Math.max(-90, sun.altitude));
     moon.altitude = Math.min(90, Math.max(-90, moon.altitude));
+    
+    const isDaylight = sun.altitude > -6;
 
     return {
         sun: {
             altitude: parseFloat(sun.altitude.toFixed(2)),
             azimuth: parseFloat(sun.azimuth.toFixed(2)),
             isUp: sun.altitude > -0.833,
-            isDaylight: sun.altitude > -6,
+            isDaylight: isDaylight,
         },
         moon: {
             altitude: parseFloat(moon.altitude.toFixed(2)),
@@ -146,6 +149,7 @@ export function getCelestialPositions(latitude: number, longitude: number, times
             isUp: moon.altitude > 0,
             illumination: Math.round(moon.phase * 100),
         },
-        timestamp: date.toISOString()
+        timestamp: date.toISOString(),
+        isDaylight: isDaylight,
     };
 }
