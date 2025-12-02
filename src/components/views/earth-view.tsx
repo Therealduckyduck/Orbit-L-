@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useRef, useEffect } from 'react';
@@ -14,8 +15,9 @@ type EarthViewProps = {
 
 const EARTH_RADIUS = 6371; // Visual radius in the scene, not real km
 
-export function EarthView({ selectedSatellite, onSatelliteClick }: EarthViewProps) {
+export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }: EarthViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const userMarkerRef = useRef<THREE.Mesh>();
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -23,24 +25,26 @@ export function EarthView({ selectedSatellite, onSatelliteClick }: EarthViewProp
 
     // Scene setup
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 50000);
+    const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 100000);
     camera.position.z = 15000;
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
 
     // Lighting
-    scene.add(new THREE.AmbientLight(0x888888));
-    const light = new THREE.DirectionalLight(0xffffff, 1);
+    scene.add(new THREE.AmbientLight(0xcccccc));
+    const light = new THREE.DirectionalLight(0xffffff, 1.5);
     light.position.set(5, 3, 5);
     scene.add(light);
     
     // Earth
     const earthGeometry = new THREE.SphereGeometry(EARTH_RADIUS, 64, 64);
     const earthMaterial = new THREE.MeshPhongMaterial({
-      map: new THREE.TextureLoader().load('https://unpkg.com/three-globe@2.27.2/example/img/earth-dark.jpg'),
+      map: new THREE.TextureLoader().load('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg'),
       bumpMap: new THREE.TextureLoader().load('https://unpkg.com/three-globe@2.27.2/example/img/earth-topology.png'),
       bumpScale: 0.05,
+      specularMap: new THREE.TextureLoader().load('https://unpkg.com/three-globe/example/img/earth-water.png'),
+      specular: new THREE.Color('grey'),
     });
     const earth = new THREE.Mesh(earthGeometry, earthMaterial);
     scene.add(earth);
@@ -48,10 +52,18 @@ export function EarthView({ selectedSatellite, onSatelliteClick }: EarthViewProp
     // Starfield
     const starfieldTexture = new THREE.TextureLoader().load('https://unpkg.com/three-globe@2.27.2/example/img/night-sky.png');
     const starfield = new THREE.Mesh(
-        new THREE.SphereGeometry(45000, 64, 64),
+        new THREE.SphereGeometry(90000, 64, 64),
         new THREE.MeshBasicMaterial({ map: starfieldTexture, side: THREE.BackSide })
     );
     scene.add(starfield);
+
+    // User Location Marker
+    const userMarkerGeometry = new THREE.SphereGeometry(50, 16, 16);
+    const userMarkerMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+    const userMarker = new THREE.Mesh(userMarkerGeometry, userMarkerMaterial);
+    userMarker.visible = false;
+    scene.add(userMarker);
+    userMarkerRef.current = userMarker;
 
     // Satellites and Orbits
     const satelliteGroup = new THREE.Group();
@@ -80,38 +92,68 @@ export function EarthView({ selectedSatellite, onSatelliteClick }: EarthViewProp
       satelliteObjects.push({ mesh: satMesh, satellite, line: orbitLine });
     });
 
-    // Mouse controls
+    // Controls
     let isDragging = false;
     let previousMousePosition = { x: 0, y: 0 };
 
-    const onMouseDown = (e: MouseEvent) => { isDragging = true; };
-    const onMouseUp = () => { isDragging = false; };
-    const onMouseMove = (e: MouseEvent) => {
+    const getPointerPosition = (e: MouseEvent | TouchEvent) => {
+        if (e instanceof MouseEvent) {
+            return { x: e.offsetX, y: e.offsetY };
+        }
+        if (e.touches && e.touches.length > 0) {
+            const rect = (e.target as HTMLElement).getBoundingClientRect();
+            return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top };
+        }
+        return { x: 0, y: 0 };
+    }
+
+    const onPointerDown = (e: MouseEvent | TouchEvent) => { 
+        isDragging = true; 
+        previousMousePosition = getPointerPosition(e);
+    };
+    const onPointerUp = () => { isDragging = false; };
+    const onPointerMove = (e: MouseEvent | TouchEvent) => {
       if (!isDragging) return;
-      const deltaMove = { x: e.offsetX - previousMousePosition.x, y: e.offsetY - previousMousePosition.y };
+      const pos = getPointerPosition(e);
+      const deltaMove = { x: pos.x - previousMousePosition.x, y: pos.y - previousMousePosition.y };
+      
       const rotationQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(
         THREE.MathUtils.degToRad(deltaMove.y * 0.5),
         THREE.MathUtils.degToRad(deltaMove.x * 0.5),
         0, 'YXZ'
       ));
-      earth.quaternion.multiplyQuaternions(rotationQuaternion, earth.quaternion);
-      satelliteGroup.quaternion.multiplyQuaternions(rotationQuaternion, satelliteGroup.quaternion);
-      previousMousePosition = { x: e.offsetX, y: e.offsetY };
+
+      const combinedGroup = new THREE.Group();
+      combinedGroup.add(earth);
+      combinedGroup.add(satelliteGroup);
+      if (userMarkerRef.current) {
+        combinedGroup.add(userMarkerRef.current);
+      }
+
+      combinedGroup.quaternion.multiplyQuaternions(rotationQuaternion, combinedGroup.quaternion);
+
+      previousMousePosition = pos;
     };
     const onWheel = (e: WheelEvent) => {
         camera.position.z += e.deltaY * 10;
-        camera.position.z = Math.max(7000, Math.min(30000, camera.position.z));
+        camera.position.z = Math.max(7000, Math.min(50000, camera.position.z));
     };
     
-    mount.addEventListener('mousedown', onMouseDown);
-    mount.addEventListener('mouseup', onMouseUp);
-    mount.addEventListener('mouseleave', onMouseUp);
-    mount.addEventListener('mousemove', onMouseMove);
+    mount.addEventListener('mousedown', onPointerDown as EventListener);
+    mount.addEventListener('mouseup', onPointerUp as EventListener);
+    mount.addEventListener('mouseleave', onPointerUp as EventListener);
+    mount.addEventListener('mousemove', onPointerMove as EventListener);
+
+    mount.addEventListener('touchstart', onPointerDown as EventListener);
+    mount.addEventListener('touchend', onPointerUp as EventListener);
+    mount.addEventListener('touchmove', onPointerMove as EventListener);
+
     mount.addEventListener('wheel', onWheel);
 
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     const onClick = (event: MouseEvent) => {
+        if (isDragging) return;
         const rect = renderer.domElement.getBoundingClientRect();
         mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -155,17 +197,37 @@ export function EarthView({ selectedSatellite, onSatelliteClick }: EarthViewProp
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      mount.removeEventListener('mousedown', onMouseDown);
-      mount.removeEventListener('mouseup', onMouseUp);
-      mount.removeEventListener('mouseleave', onMouseUp);
-      mount.removeEventListener('mousemove', onMouseMove);
+      mount.removeEventListener('mousedown', onPointerDown as EventListener);
+      mount.removeEventListener('mouseup', onPointerUp as EventListener);
+      mount.removeEventListener('mouseleave', onPointerUp as EventListener);
+      mount.removeEventListener('mousemove', onPointerMove as EventListener);
+      mount.removeEventListener('touchstart', onPointerDown as EventListener);
+      mount.removeEventListener('touchend', onPointerUp as EventListener);
+      mount.removeEventListener('touchmove', onPointerMove as EventListener);
       mount.removeEventListener('wheel', onWheel);
       mount.removeEventListener('click', onClick);
-      if (mount) {
+      if (mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
       }
     };
   }, [selectedSatellite, onSatelliteClick]);
 
+  useEffect(() => {
+    if (userLocation && userMarkerRef.current) {
+        const latRad = THREE.MathUtils.degToRad(userLocation.latitude);
+        const lonRad = THREE.MathUtils.degToRad(-userLocation.longitude); // west is positive
+
+        const x = EARTH_RADIUS * Math.cos(latRad) * Math.cos(lonRad);
+        const y = EARTH_RADIUS * Math.sin(latRad);
+        const z = EARTH_RADIUS * Math.cos(latRad) * Math.sin(lonRad);
+        
+        userMarkerRef.current.position.set(x, y, z);
+        userMarkerRef.current.visible = true;
+    }
+  }, [userLocation]);
+
+
   return <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />;
 }
+
+    

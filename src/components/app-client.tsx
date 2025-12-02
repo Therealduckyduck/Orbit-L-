@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -8,7 +9,7 @@ import { ArView } from '@/components/views/ar-view';
 import { Header } from '@/components/layout/header';
 import { SatelliteList } from '@/components/satellite-list';
 import { SatelliteInfoPanel } from '@/components/ui/satellite-info-panel';
-import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger, SidebarHeader } from '@/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Button } from './ui/button';
 import { PanelLeft } from 'lucide-react';
 
@@ -54,7 +55,7 @@ export function AppClient() {
             ) : (
               <ArView selectedSatellite={selectedSatellite} userLocation={userLocation} />
             )}
-            <div className="absolute top-4 left-4 md:hidden">
+            <div className="absolute top-4 left-4 z-20">
               <SidebarTrigger />
             </div>
           </div>
@@ -64,3 +65,5 @@ export function AppClient() {
     </SidebarProvider>
   );
 }
+
+    
