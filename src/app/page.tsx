@@ -12,8 +12,8 @@ export default function LandingPage() {
         <div className="w-24"></div> {/* Spacer */}
         <div className="flex flex-col items-center text-center">
             <Link href="/" className="flex flex-col items-center gap-2">
-              <Image src="/logo.png" alt="Orbital Gaze Logo" width={56} height={56} className="rounded-full" />
-              <span className="text-xl font-bold tracking-tighter">Orbital Gaze</span>
+              <Image src="/logo.png" alt="OrbiT-L Logo" width={56} height={56} className="rounded-full" />
+              <span className="text-xl font-bold tracking-tighter">OrbiT-L</span>
             </Link>
             <p className="mt-1 text-xs text-muted-foreground italic">"without light, no one would be afraid of the dark" For Doni.</p>
         </div>
@@ -50,7 +50,7 @@ export default function LandingPage() {
                 <div className="inline-block rounded-lg bg-background px-3 py-1 text-sm">Key Features</div>
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-5xl">Explore the Solar System Like Never Before</h2>
                 <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  Orbital Gaze provides powerful tools for both amateur and professional astronomers to monitor solar missions.
+                  OrbiT-L provides powerful tools for both amateur and professional astronomers to monitor solar missions.
                 </p>
               </div>
             </div>
@@ -102,8 +102,8 @@ export default function LandingPage() {
       <footer className="border-t bg-background">
         <div className="container mx-auto flex flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row md:px-6">
           <div className="flex items-center gap-2">
-            <Image src="/logo.png" alt="Orbital Gaze Logo" width={32} height={32} className="rounded-full" />
-            <p className="text-sm text-muted-foreground">&copy; {new Date().getFullYear()} Orbital Gaze. All rights reserved.</p>
+            <Image src="/logo.png" alt="OrbiT-L Logo" width={32} height={32} className="rounded-full" />
+            <p className="text-sm text-muted-foreground">&copy; {new Date().getFullYear()} OrbiT-L. All rights reserved.</p>
           </div>
           <nav className="flex flex-wrap items-center justify-center gap-4 text-sm sm:gap-6">
             <Link href="/policies" className="flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground">

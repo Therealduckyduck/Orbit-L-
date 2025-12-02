@@ -2,6 +2,7 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from 'react';
+import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Globe, View, Expand, Shrink } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -40,7 +41,10 @@ export function Header({ view, setView, selectedSatellite }: HeaderProps) {
     <header className="relative z-10 flex h-16 items-center justify-between border-b border-border bg-background/50 px-4 backdrop-blur-sm sm:px-6">
       <div className="flex items-center gap-4">
         <SidebarTrigger className="hidden md:flex" />
-        <h1 className="text-xl font-bold tracking-tighter sm:text-2xl">Orbital Gaze</h1>
+        <div className="flex items-center gap-2">
+            <Image src="/logo.png" alt="OrbiT-L Logo" width={32} height={32} className="rounded-full" />
+            <h1 className="text-xl font-bold tracking-tighter sm:text-2xl">OrbiT-L</h1>
+        </div>
       </div>
 
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background/80 p-1">

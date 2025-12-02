@@ -18,13 +18,13 @@ export default function AgreementPage() {
        <main className="container mx-auto max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
         <div className="prose prose-invert max-w-none">
             <h2>1. Agreement to Terms</h2>
-            <p>By accessing or using the Orbital Gaze application ("the Service"), you agree to be bound by this Service Agreement ("Agreement"). If you do not agree to all the terms and conditions of this Agreement, you are not permitted to use the Service.</p>
+            <p>By accessing or using the OrbiT-L application ("the Service"), you agree to be bound by this Service Agreement ("Agreement"). If you do not agree to all the terms and conditions of this Agreement, you are not permitted to use the Service.</p>
 
             <h2>2. Description of Service</h2>
             <p>The Service provides a visualization tool for tracking solar observatory satellites and viewing celestial objects through a 3D interface and an Augmented Reality mode. The data provided is for educational and informational purposes only and is based on simulated orbital mechanics.</p>
 
             <h2>3. No Account or Registration</h2>
-            <p>Orbital Gaze does not require user registration or the creation of a personal account. The Service is provided anonymously. As such, there is no personal data stored that is associated with a user identity.</p>
+            <p>OrbiT-L does not require user registration or the creation of a personal account. The Service is provided anonymously. As such, there is no personal data stored that is associated with a user identity.</p>
 
             <h2>4. License to Use</h2>
             <p>You are granted a limited, non-exclusive, non-transferable, revocable license to use the Service for your personal, non-commercial use according to the terms of this Agreement.</p>

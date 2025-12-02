@@ -18,7 +18,7 @@ export default function RightsPage() {
       <main className="container mx-auto max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
         <div className="prose prose-invert max-w-none">
             <h2>Your Rights as a User</h2>
-            <p>At Orbital Gaze, we believe in transparency and empowering our users. Since our application does not require accounts or store personal data, your rights primarily concern your interaction with the service itself.</p>
+            <p>At OrbiT-L, we believe in transparency and empowering our users. Since our application does not require accounts or store personal data, your rights primarily concern your interaction with the service itself.</p>
 
             <h3>Right to Anonymity</h3>
             <p>You have the right to use our service without identifying yourself. We do not require sign-ups, logins, or personal information to access the core features of the application.</p>
@@ -36,10 +36,10 @@ export default function RightsPage() {
             <p>We are committed to the principle of data minimization. We only request access to data that is essential for a specific feature to function, and only for the duration of its use. No data from your camera, location, or sensors is ever stored or sent to our servers.</p>
 
             <h3>Right to Freely Use</h3>
-            <p>You have the right to access and use all publicly available features of the Orbital Gaze application for personal and educational purposes, free of charge, subject to the terms in our Service Agreement.</p>
+            <p>You have the right to access and use all publicly available features of the OrbiT-L application for personal and educational purposes, free of charge, subject to the terms in our Service Agreement.</p>
             
             <h3>No Tracking or Profiling</h3>
-            <p>We do not use cookies or any other technologies to track your behavior across different websites or build a profile about you. Your session on Orbital Gaze is self-contained.</p>
+            <p>We do not use cookies or any other technologies to track your behavior across different websites or build a profile about you. Your session on OrbiT-L is self-contained.</p>
         </div>
       </main>
     </div>

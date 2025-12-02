@@ -3,7 +3,7 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 
 export const metadata: Metadata = {
-  title: 'Orbital Gaze',
+  title: 'OrbiT-L',
   description: 'Track solar observatory satellites through an intuitive, Google Earth-like interface with augmented reality observation capabilities.',
 };
 

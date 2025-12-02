@@ -18,7 +18,7 @@ export default function PoliciesPage() {
       <main className="container mx-auto max-w-4xl flex-1 px-4 py-8 md:px-6 md:py-12">
         <div className="prose prose-invert max-w-none">
             <h2>1. Introduction</h2>
-            <p>This document outlines the policies and procedures for using the Orbital Gaze application. Your use of the application constitutes acceptance of these terms.</p>
+            <p>This document outlines the policies and procedures for using the OrbiT-L application. Your use of the application constitutes acceptance of these terms.</p>
 
             <h2>2. Data Collection and Privacy</h2>
             <p>We are committed to protecting your privacy. This section details the data we collect and how we use it.</p>
@@ -29,7 +29,7 @@ export default function PoliciesPage() {
             </ul>
 
             <h2>3. Acceptable Use</h2>
-            <p>Orbital Gaze is intended for educational and personal use. You agree not to misuse the application in any way that could impair its functionality or interfere with other users' access.</p>
+            <p>OrbiT-L is intended for educational and personal use. You agree not to misuse the application in any way that could impair its functionality or interfere with other users' access.</p>
             <ul>
                 <li>Do not attempt to reverse-engineer, decompile, or disassemble any part of the application.</li>
                 <li>Do not use automated scripts to access or interact with the application in a way that differs from normal user interaction.</li>
@@ -39,7 +39,7 @@ export default function PoliciesPage() {
             <p>The application and its content are provided "as is" without any warranties of any kind. While we strive for accuracy, the satellite and celestial body positions are based on simplified orbital models and should be considered simulations. We do not guarantee the accuracy, completeness, or timeliness of the information provided.</p>
 
             <h2>5. Limitation of Liability</h2>
-            <p>In no event shall the creators of Orbital Gaze be liable for any direct, indirect, incidental, special, or consequential damages arising out of the use or inability to use the application.</p>
+            <p>In no event shall the creators of OrbiT-L be liable for any direct, indirect, incidental, special, or consequential damages arising out of the use or inability to use the application.</p>
         </div>
       </main>
     </div>
