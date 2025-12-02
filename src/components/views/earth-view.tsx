@@ -3,6 +3,7 @@
 
 import { useRef, useEffect } from 'react';
 import * as THREE from 'three';
+import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { getSatellitePosition } from '@/lib/orbital-mechanics';
 import type { Satellite } from '@/lib/satellites';
 import { satellites } from '@/lib/satellites';
@@ -25,6 +26,8 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
   const userMarkerRef = useRef<THREE.Mesh>();
   const masterGroupRef = useRef<THREE.Group>(new THREE.Group());
   const cameraRef = useRef<THREE.PerspectiveCamera>();
+  const labelRendererRef = useRef<CSS2DRenderer>();
+
 
   const handleZoom = (direction: 'in' | 'out') => {
     if (cameraRef.current) {
@@ -42,9 +45,19 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 100000);
     camera.position.z = 15000;
     cameraRef.current = camera;
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(mount.clientWidth, mount.clientHeight);
+    labelRenderer.domElement.style.position = 'absolute';
+    labelRenderer.domElement.style.top = '0px';
+    labelRenderer.domElement.style.pointerEvents = 'none';
+    mount.appendChild(labelRenderer.domElement);
+    labelRendererRef.current = labelRenderer;
 
     const masterGroup = masterGroupRef.current;
     scene.add(masterGroup);
@@ -87,7 +100,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     const satelliteGroup = new THREE.Group();
     masterGroup.add(satelliteGroup);
 
-    const satelliteObjects: { mesh: THREE.Mesh; satellite: Satellite, line: THREE.Line }[] = [];
+    const satelliteObjects: { mesh: THREE.Mesh; satellite: Satellite, line: THREE.Line, label: CSS2DObject }[] = [];
     satellites.forEach(satellite => {
       const orbitPoints = [];
       const periodInSeconds = satellite.period * 60;
@@ -107,7 +120,20 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       const satMesh = new THREE.Mesh(satGeometry, satMaterial);
       satMesh.userData = { satellite }; // Store satellite data
       satelliteGroup.add(satMesh);
-      satelliteObjects.push({ mesh: satMesh, satellite, line: orbitLine });
+
+      const labelDiv = document.createElement('div');
+      labelDiv.className = 'satellite-label';
+      labelDiv.textContent = satellite.name;
+      labelDiv.style.color = 'white';
+      labelDiv.style.fontSize = '12px';
+      labelDiv.style.textShadow = '1px 1px 2px black';
+      labelDiv.style.whiteSpace = 'nowrap';
+
+      const satLabel = new CSS2DObject(labelDiv);
+      satLabel.position.set(0, 150, 0); // Offset from satellite
+      satMesh.add(satLabel);
+
+      satelliteObjects.push({ mesh: satMesh, satellite, line: orbitLine, label: satLabel });
     });
 
     // Controls
@@ -148,6 +174,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
     const onPointerMove = (e: MouseEvent | TouchEvent) => {
       if (!isDragging) return;
+      e.preventDefault();
       const pos = getPointerPosition(e);
       const deltaMove = { x: pos.x - previousMousePosition.x, y: pos.y - previousMousePosition.y };
       
@@ -173,7 +200,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
     mount.addEventListener('touchstart', onPointerDown as EventListener, { passive: false });
     mount.addEventListener('touchend', onPointerUp as EventListener);
-    mount.addEventListener('touchmove', onPointerMove as EventListener);
+    mount.addEventListener('touchmove', onPointerMove as EventListener, { passive: false });
 
     mount.addEventListener('wheel', onWheel);
 
@@ -205,15 +232,17 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         mesh.position.copy(position);
       });
       
-      satelliteObjects.forEach(({ mesh, satellite, line }) => {
+      satelliteObjects.forEach(({ mesh, satellite, line, label }) => {
         const isSelected = selectedSatellite?.id === satellite.id;
         (mesh.material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0xffffff);
         (mesh.scale).set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
         (line.material as THREE.LineBasicMaterial).opacity = isSelected ? 0.9 : 0.3;
         (line.material as THREE.LineBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0x888888);
+        label.visible = isSelected;
       });
 
       renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
     };
     animate(0);
 
@@ -222,6 +251,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       camera.aspect = mount.clientWidth / mount.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(mount.clientWidth, mount.clientHeight);
+      labelRenderer.setSize(mount.clientWidth, mount.clientHeight);
     };
     window.addEventListener('resize', handleResize);
 
@@ -238,7 +268,21 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       if (mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
       }
+       if (mount.contains(labelRenderer.domElement)) {
+        mount.removeChild(labelRenderer.domElement);
+      }
       masterGroup.clear();
+      // Clean up Three.js resources
+      scene.traverse(object => {
+          if (object instanceof THREE.Mesh) {
+              object.geometry.dispose();
+              if (Array.isArray(object.material)) {
+                  object.material.forEach(material => material.dispose());
+              } else {
+                  object.material.dispose();
+              }
+          }
+      });
     };
   }, [selectedSatellite, onSatelliteClick]);
 
@@ -271,3 +315,5 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     </div>
   );
 }
+
+    
