@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useCallback } from 'react';
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { getSatellitePosition } from '@/lib/orbital-mechanics';
@@ -126,11 +126,6 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       const numArrows = 5;
       for (let i = 0; i < numArrows; i++) {
         const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
-        const pointIndex = Math.floor(i * (numPoints / numArrows));
-        arrow.position.copy(orbitPoints[pointIndex]);
-        const nextPoint = orbitPoints[(pointIndex + 1) % orbitPoints.length];
-        arrow.lookAt(nextPoint);
-        arrow.rotateX(Math.PI / 2); // Align cone with path
         arrows.add(arrow);
       }
       satelliteGroup.add(arrows);
@@ -139,8 +134,6 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       const satMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const satMesh = new THREE.Mesh(satGeometry, satMaterial);
       satMesh.userData = { satellite }; // Store satellite data
-      const initialPosition = getSatellitePosition(satellite, Date.now());
-      satMesh.position.copy(initialPosition);
       satelliteGroup.add(satMesh);
 
       const labelDiv = document.createElement('div');
@@ -162,7 +155,6 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     let isDragging = false;
     let previousMousePosition = { x: 0, y: 0 };
     let clickTimeout: number | null = null;
-
 
     const getPointerPosition = (e: MouseEvent | TouchEvent) => {
         const target = e.target as HTMLElement;
@@ -197,7 +189,8 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
     const onPointerMove = (e: MouseEvent | TouchEvent) => {
       if (!isDragging) return;
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
+      
       const pos = getPointerPosition(e);
       const deltaMove = { x: pos.x - previousMousePosition.x, y: pos.y - previousMousePosition.y };
       
@@ -211,6 +204,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
       previousMousePosition = pos;
     };
+    
     const onWheel = (e: WheelEvent) => {
         const newZ = camera.position.z + e.deltaY * 20;
         camera.position.z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZ));
@@ -248,27 +242,26 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     const animate = () => {
       animationFrameIdRef.current = requestAnimationFrame(animate);
       
-      const selectedSatObject = satelliteObjectsRef.current.find(s => s.satellite.id === selectedSatellite?.id);
+      const currentTime = Date.now();
 
-      if (selectedSatObject) {
-        const { mesh, satellite, arrows } = selectedSatObject;
-        const position = getSatellitePosition(satellite, Date.now());
+      satelliteObjectsRef.current.forEach(({ mesh, satellite, arrows }) => {
+        const position = getSatellitePosition(satellite, currentTime);
         mesh.position.copy(position);
 
-        const arrowSpeed = 50 / satellite.period;
-        arrows.children.forEach((arrow, index) => {
-            const periodInSeconds = satellite.period * 60;
-            const timeOffset = (Date.now()/1000 + (index * periodInSeconds / arrows.children.length)) * 1000;
-            const pos = getSatellitePosition(satellite, timeOffset);
-            arrow.position.copy(pos);
+        if (arrows.visible) {
+            arrows.children.forEach((arrow, index) => {
+                const periodInSeconds = satellite.period * 60;
+                const timeOffset = (currentTime / 1000 + (index * periodInSeconds / arrows.children.length)) * 1000;
+                const pos = getSatellitePosition(satellite, timeOffset);
+                arrow.position.copy(pos);
 
-            const nextPosTime = timeOffset + 1000; // 1 second ahead
-            const nextPos = getSatellitePosition(satellite, nextPosTime);
-            arrow.lookAt(nextPos);
-            arrow.rotateX(Math.PI / 2);
-        });
-      }
-
+                const nextPosTime = timeOffset + 1000; // 1 second ahead
+                const nextPos = getSatellitePosition(satellite, nextPosTime);
+                arrow.lookAt(nextPos);
+                arrow.rotateX(Math.PI / 2);
+            });
+        }
+      });
 
       renderer.render(scene, camera);
       labelRenderer.render(scene, camera);
@@ -305,10 +298,14 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
           object.geometry?.dispose();
           const materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach(material => material?.dispose());
+          materials.forEach(material => {
+              if ((material as any).map) (material as any).map.dispose();
+              material?.dispose()
+            });
         }
       });
       masterGroup.clear();
+      satelliteGroup.clear();
 
       if (rendererRef.current) {
         rendererRef.current.dispose();
@@ -346,17 +343,14 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     satelliteObjectsRef.current.forEach(({ mesh, satellite, line, label, arrows }) => {
       const isSelected = selectedSatellite?.id === satellite.id;
       
-      // Update non-selected satellites to a static position
-      if (!isSelected) {
-          const staticPosition = getSatellitePosition(satellite, 0); // Position at time 0
-          mesh.position.copy(staticPosition);
-      }
-
       (mesh.material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0xffffff);
-      (mesh.scale).set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
+      mesh.scale.set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
       (line.material as THREE.LineBasicMaterial).opacity = isSelected ? 0.9 : 0.3;
       (line.material as THREE.LineBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0x888888);
-      (arrows.children[0] as THREE.Mesh).material = new THREE.MeshBasicMaterial({ color: isSelected ? 0xBE6AD9 : 0x888888, transparent: true, opacity: 0.5 });
+      
+      arrows.children.forEach(arrow => {
+          ((arrow as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0x888888);
+      });
       arrows.visible = isSelected;
       label.visible = isSelected;
     });
@@ -370,3 +364,5 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     </div>
   );
 }
+
+    
