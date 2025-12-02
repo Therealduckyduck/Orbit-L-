@@ -50,7 +50,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
         setOrientationPermission('denied');
       }
     } else {
-      // For devices that don't require explicit permission (e.g., Android)
       setOrientationPermission('granted');
     }
   };
@@ -70,29 +69,12 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     });
   }
 
-  const deviceOrientationHandler = useCallback((event: DeviceOrientationEvent) => {
-    if (!cameraRef.current) return;
-    const { alpha, beta, gamma } = event;
-    if (alpha == null || beta == null || gamma == null) return;
-    
-    // The angles are in degrees. We need to convert them to radians for Three.js.
-    const alphaRad = THREE.MathUtils.degToRad(alpha); // Z-axis rotation (compass heading)
-    const betaRad = THREE.MathUtils.degToRad(beta);  // X-axis rotation (front-to-back tilt)
-    const gammaRad = THREE.MathUtils.degToRad(gamma); // Y-axis rotation (side-to-side tilt)
-
-    // 'YXZ' order is generally the most stable for device orientation.
-    const euler = new THREE.Euler(betaRad, alphaRad, -gammaRad, 'YXZ');
-    cameraRef.current.quaternion.setFromEuler(euler);
-  }, []);
-
   useEffect(() => {
     if (orientationPermission === null) {
       setIsLoading(false);
-      // Check if permission API exists
       if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
         setOrientationPermission('prompt');
       } else {
-        // If not, assume it's granted (common on Android)
         setOrientationPermission('granted');
       }
       return;
@@ -101,7 +83,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     if (orientationPermission === 'granted' && userLocation) {
       calculatePositions();
     } else if (orientationPermission === 'granted' && !userLocation) {
-      // User has granted permissions, but we are still waiting for location
       setIsLoading(true);
     } else {
       setIsLoading(false);
@@ -109,10 +90,10 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
   }, [orientationPermission, userLocation, calculatePositions]);
   
   useEffect(() => {
-    if (orientationPermission !== 'granted' || !celestialData) return;
-
     const mount = mountRef.current;
-    if (!mount || rendererRef.current) return; 
+    if (!mount || orientationPermission !== 'granted' || !celestialData) {
+      return;
+    }
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 2000);
@@ -131,6 +112,10 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     labelRenderer.domElement.style.pointerEvents = 'none';
     mount.appendChild(labelRenderer.domElement);
     labelRendererRef.current = labelRenderer;
+    
+    const zoomableGroup = zoomableGroupRef.current;
+    zoomableGroup.clear(); // Clear previous objects before adding new ones
+    scene.add(zoomableGroup);
 
     const createLabel = (text: string, className = 'ar-label') => {
       const div = document.createElement('div');
@@ -139,12 +124,9 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       return new CSS2DObject(div);
     };
     
-    const zoomableGroup = zoomableGroupRef.current;
-    scene.add(zoomableGroup);
-
     const altAzToVec = (alt: number, az: number, dist: number) => {
       const altRad = THREE.MathUtils.degToRad(alt);
-      const azRad = THREE.MathUtils.degToRad(az - 90); // Adjust for coord system
+      const azRad = THREE.MathUtils.degToRad(az - 90); 
       const y = dist * Math.sin(altRad);
       const planeDist = dist * Math.cos(altRad);
       const x = planeDist * Math.cos(azRad);
@@ -163,7 +145,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     } else {
       scene.background = new THREE.Color(0x0D192B); // Dark blue
       scene.add(new THREE.AmbientLight(0x404040));
-       const starfieldTexture = new THREE.TextureLoader().load('https://unpkg.com/three-globe@2.27.2/example/img/night-sky.png');
+      const starfieldTexture = new THREE.TextureLoader().load('https://unpkg.com/three-globe@2.27.2/example/img/night-sky.png');
       const starfield = new THREE.Mesh(
           new THREE.SphereGeometry(1500, 64, 64),
           new THREE.MeshBasicMaterial({ map: starfieldTexture, side: THREE.BackSide })
@@ -220,29 +202,39 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     ground.position.y = -1;
     scene.add(ground);
     
+    const deviceOrientationHandler = (event: DeviceOrientationEvent) => {
+        if (!camera) return;
+        const { alpha, beta, gamma } = event;
+        if (alpha == null || beta == null || gamma == null) return;
+        const alphaRad = THREE.MathUtils.degToRad(alpha);
+        const betaRad = THREE.MathUtils.degToRad(beta);
+        const gammaRad = THREE.MathUtils.degToRad(gamma);
+        const euler = new THREE.Euler(betaRad, alphaRad, -gammaRad, 'YXZ');
+        camera.quaternion.setFromEuler(euler);
+    };
+    
     window.addEventListener('deviceorientation', deviceOrientationHandler, true);
     
     let animationFrameId: number;
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
-      if(!rendererRef.current || !cameraRef.current || !labelRendererRef.current) return;
+      if(!rendererRef.current || !labelRendererRef.current || !cameraRef.current) return;
+      
       if (starfieldRef.current) {
-        // Tie starfield rotation to camera to keep it feeling stationary
         starfieldRef.current.quaternion.copy(cameraRef.current.quaternion).invert();
       }
-      rendererRef.current.render(scene, cameraRef.current);
-      labelRendererRef.current.render(scene, cameraRef.current);
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
     };
-
     animate();
 
     const handleResize = () => {
-        if (!mount || !cameraRef.current || !rendererRef.current || !labelRendererRef.current) return;
+        if (!mount) return;
         const { clientWidth, clientHeight } = mount;
-        cameraRef.current.aspect = clientWidth / clientHeight;
-        cameraRef.current.updateProjectionMatrix();
-        rendererRef.current.setSize(clientWidth, clientHeight);
-        labelRendererRef.current.setSize(clientWidth, clientHeight);
+        camera.aspect = clientWidth / clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(clientWidth, clientHeight);
+        labelRenderer.setSize(clientWidth, clientHeight);
     };
     window.addEventListener('resize', handleResize);
 
@@ -261,35 +253,31 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
           }
         }
       });
-      zoomableGroupRef.current.clear();
-      scene.clear();
-       
-       if (rendererRef.current?.domElement && mount.contains(rendererRef.current.domElement)) {
-         mount.removeChild(rendererRef.current.domElement);
+      
+      if (renderer.domElement && mount.contains(renderer.domElement)) {
+         mount.removeChild(renderer.domElement);
        }
-       if (labelRendererRef.current?.domElement && mount.contains(labelRendererRef.current.domElement)) {
-         mount.removeChild(labelRendererRef.current.domElement);
+       if (labelRenderer.domElement && mount.contains(labelRenderer.domElement)) {
+         mount.removeChild(labelRenderer.domElement);
        }
-       rendererRef.current?.dispose();
+       renderer.dispose();
        rendererRef.current = null;
        labelRendererRef.current = null;
+       cameraRef.current = null;
     };
-  }, [celestialData, deviceOrientationHandler]);
+  }, [celestialData, orientationPermission]);
 
 
   useEffect(() => {
     const zoomableGroup = zoomableGroupRef.current;
-    if (!zoomableGroup) return;
+    if (!zoomableGroup || !celestialData) return;
     
     const previousMarker = zoomableGroup.getObjectByName('satelliteMarker');
     if (previousMarker) {
-      const oldLabel = previousMarker.children.find(child => child instanceof CSS2DObject);
-      if (oldLabel) { previousMarker.remove(oldLabel); }
       zoomableGroup.remove(previousMarker);
     }
 
-    if (selectedSatellite && userLocation && celestialData) {
-        const { latitude, longitude } = userLocation;
+    if (selectedSatellite && userLocation) {
         // Use a deterministic but varied pseudo-position for visualization
         const pseudoAlt = 30 + (selectedSatellite.id.charCodeAt(0) % 30);
         const pseudoAz = (selectedSatellite.id.length * 25) % 360;
