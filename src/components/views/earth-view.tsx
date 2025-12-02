@@ -26,6 +26,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
   const userMarkerRef = useRef<THREE.Mesh>();
   const masterGroupRef = useRef<THREE.Group>(new THREE.Group());
   const cameraRef = useRef<THREE.PerspectiveCamera>();
+  const rendererRef = useRef<THREE.WebGLRenderer>();
   const labelRendererRef = useRef<CSS2DRenderer>();
 
 
@@ -50,6 +51,8 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
+
 
     const labelRenderer = new CSS2DRenderer();
     labelRenderer.setSize(mount.clientWidth, mount.clientHeight);
@@ -222,10 +225,10 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         }
     }
 
-
+    let animationFrameId: number;
     // Animation loop
     const animate = (time: number) => {
-      requestAnimationFrame(animate);
+      animationFrameId = requestAnimationFrame(animate);
       
       satelliteObjects.forEach(({ mesh, satellite }) => {
         const position = getSatellitePosition(satellite, time);
@@ -256,6 +259,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     window.addEventListener('resize', handleResize);
 
     return () => {
+      cancelAnimationFrame(animationFrameId);
       window.removeEventListener('resize', handleResize);
       mount.removeEventListener('mousedown', onPointerDown as EventListener);
       mount.removeEventListener('mouseup', onPointerUp as EventListener);
@@ -265,26 +269,29 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       mount.removeEventListener('touchend', onPointerUp as EventListener);
       mount.removeEventListener('touchmove', onPointerMove as EventListener);
       mount.removeEventListener('wheel', onWheel);
-      if (mount.contains(renderer.domElement)) {
-        mount.removeChild(renderer.domElement);
-      }
-       if (mount.contains(labelRenderer.domElement)) {
-        mount.removeChild(labelRenderer.domElement);
-      }
-      masterGroup.clear();
-      // Clean up Three.js resources
+
+       // Dispose of Three.js objects
       scene.traverse(object => {
-          if (object instanceof THREE.Mesh) {
-              object.geometry.dispose();
-              if (Array.isArray(object.material)) {
-                  object.material.forEach(material => material.dispose());
-              } else {
-                  object.material.dispose();
-              }
+        if (object instanceof THREE.Mesh) {
+          if (object.geometry) object.geometry.dispose();
+          if (Array.isArray(object.material)) {
+            object.material.forEach(material => material.dispose());
+          } else if (object.material) {
+            object.material.dispose();
           }
+        }
       });
+      masterGroup.clear(); // This should remove all objects from the master group
+
+      if (rendererRef.current && mount.contains(rendererRef.current.domElement)) {
+        mount.removeChild(rendererRef.current.domElement);
+      }
+      renderer.dispose();
+       if (labelRendererRef.current && mount.contains(labelRendererRef.current.domElement)) {
+        mount.removeChild(labelRendererRef.current.domElement);
+      }
     };
-  }, [selectedSatellite, onSatelliteClick]);
+  }, []);
 
   useEffect(() => {
     if (userLocation && userMarkerRef.current) {
@@ -299,6 +306,33 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         userMarkerRef.current.visible = true;
     }
   }, [userLocation]);
+
+  // Separate effect to handle satellite selection changes to avoid re-creating the entire scene
+  useEffect(() => {
+    const masterGroup = masterGroupRef.current;
+    const satelliteGroup = masterGroup.children.find(child => child instanceof THREE.Group && child.children.some(c => c.userData.satellite));
+    
+    if (satelliteGroup) {
+      satelliteGroup.children.forEach(child => {
+        if (child instanceof THREE.Line) {
+          const line = child as THREE.Line;
+          const satObject = masterGroup.children.find(c => c instanceof THREE.Mesh && c.userData.satellite && c.userData.satellite.id === (line.userData.satelliteId as string));
+          if (satObject) {
+            const isSelected = selectedSatellite?.id === (satObject as any).userData.satellite.id;
+             (line.material as THREE.LineBasicMaterial).opacity = isSelected ? 0.9 : 0.3;
+             (line.material as THREE.LineBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0x888888);
+          }
+        } else if (child instanceof THREE.Mesh && child.userData.satellite) {
+            const mesh = child as THREE.Mesh;
+            const isSelected = selectedSatellite?.id === mesh.userData.satellite.id;
+            (mesh.material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0xffffff);
+            mesh.scale.set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
+            const label = mesh.children[0] as CSS2DObject;
+            if(label) label.visible = isSelected;
+        }
+      });
+    }
+  }, [selectedSatellite]);
 
 
   return (
@@ -315,5 +349,3 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     </div>
   );
 }
-
-    

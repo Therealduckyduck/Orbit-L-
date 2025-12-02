@@ -8,6 +8,7 @@ import type { Satellite } from '@/lib/satellites';
 import { Button } from '@/components/ui/button';
 import { Compass, Ban, Video, VideoOff, Plus, Minus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 
 type ArViewProps = {
   selectedSatellite: Satellite | null;
@@ -156,8 +157,9 @@ export function ArView({ selectedSatellite }: ArViewProps) {
 
     window.addEventListener('deviceorientation', deviceOrientationHandler, true);
     
+    let animationFrameId: number;
     const animate = () => {
-      requestAnimationFrame(animate);
+      animationFrameId = requestAnimationFrame(animate);
       renderer.render(scene, camera);
       labelRenderer.render(scene, camera);
     };
@@ -175,13 +177,31 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     window.addEventListener('resize', handleResize);
 
     return () => {
+      cancelAnimationFrame(animationFrameId);
       window.removeEventListener('deviceorientation', deviceOrientationHandler, true);
       window.removeEventListener('resize', handleResize);
+
+      // Dispose of Three.js objects
+      scene.traverse(object => {
+        if (object instanceof THREE.Mesh) {
+          if (object.geometry) {
+            object.geometry.dispose();
+          }
+          if (Array.isArray(object.material)) {
+            object.material.forEach(material => material.dispose());
+          } else {
+            object.material.dispose();
+          }
+        }
+      });
+
       if (mount) {
         while (mount.firstChild) {
             mount.removeChild(mount.firstChild);
         }
       }
+      renderer.dispose();
+      
       if (videoRef.current && videoRef.current.srcObject) {
         (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
       }
@@ -197,6 +217,11 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     const previousMarker = scene.getObjectByName('satelliteMarker');
     if (previousMarker) {
       scene.remove(previousMarker);
+       // Clean up old label if it exists
+      const oldLabel = previousMarker.children.find(child => child instanceof CSS2DObject);
+      if (oldLabel) {
+        previousMarker.remove(oldLabel);
+      }
     }
 
     if (selectedSatellite) {
@@ -244,13 +269,13 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     );
   }
 
-  if (orientationPermission !== 'granted' || !hasCameraPermission) {
+  if (orientationPermission !== 'granted' || hasCameraPermission === false) {
     return (
        <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-background p-4 text-center">
         <Ban className="h-16 w-16 text-destructive" />
         <h2 className="text-2xl font-bold">Permissions Denied</h2>
         <p className="max-w-md text-muted-foreground">
-          { !hasCameraPermission && "Access to device camera was denied. "}
+          { hasCameraPermission === false && "Access to device camera was denied. "}
           { orientationPermission !== 'granted' && "Access to device orientation was denied. "}
           The AR view cannot be enabled. You can grant permissions in your browser settings.
         </p>
@@ -261,9 +286,20 @@ export function ArView({ selectedSatellite }: ArViewProps) {
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" autoPlay muted playsInline />
+       {hasCameraPermission && <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" autoPlay muted playsInline />}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
       
+       {!hasCameraPermission && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black">
+              <Alert variant="destructive" className="w-auto">
+                <AlertTitle>Camera Not Available</AlertTitle>
+                <AlertDescription>
+                  The AR view is limited without camera access.
+                </AlertDescription>
+              </Alert>
+          </div>
+       )}
+
       {!selectedSatellite && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center">
               <p className="inline-block rounded-full bg-background/50 px-4 py-2 text-foreground/80 backdrop-blur-sm">Select a satellite to begin tracking</p>
@@ -281,5 +317,3 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     </div>
   );
 }
-
-    
