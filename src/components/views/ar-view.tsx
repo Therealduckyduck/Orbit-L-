@@ -266,7 +266,12 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     
     const previousMarker = zoomableGroup.getObjectByName('satelliteMarker');
     if (previousMarker) {
-      zoomableGroup.remove(previousMarker);
+        // Proper disposal of label
+        const label = previousMarker.children.find(child => child instanceof CSS2DObject);
+        if (label) {
+            previousMarker.remove(label);
+        }
+        zoomableGroup.remove(previousMarker);
     }
 
     if (selectedSatellite && userLocation) {
