@@ -20,7 +20,6 @@ const AR_DISTANCE = 500;
 
 export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<THREE.Scene | null>(null);
   const zoomableGroupRef = useRef<THREE.Group>(new THREE.Group());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -51,6 +50,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
         setOrientationPermission('denied');
       }
     } else {
+      // For devices that don't require explicit permission (e.g., Android)
       setOrientationPermission('granted');
     }
   };
@@ -75,10 +75,12 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     const { alpha, beta, gamma } = event;
     if (alpha == null || beta == null || gamma == null) return;
     
-    const alphaRad = THREE.MathUtils.degToRad(alpha);
-    const betaRad = THREE.MathUtils.degToRad(beta);
-    const gammaRad = THREE.MathUtils.degToRad(gamma);
+    // The angles are in degrees. We need to convert them to radians for Three.js.
+    const alphaRad = THREE.MathUtils.degToRad(alpha); // Z-axis rotation (compass heading)
+    const betaRad = THREE.MathUtils.degToRad(beta);  // X-axis rotation (front-to-back tilt)
+    const gammaRad = THREE.MathUtils.degToRad(gamma); // Y-axis rotation (side-to-side tilt)
 
+    // 'YXZ' order is generally the most stable for device orientation.
     const euler = new THREE.Euler(betaRad, alphaRad, -gammaRad, 'YXZ');
     cameraRef.current.quaternion.setFromEuler(euler);
   }, []);
@@ -86,12 +88,23 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
   useEffect(() => {
     if (orientationPermission === null) {
       setIsLoading(false);
-      setOrientationPermission('prompt');
+      // Check if permission API exists
+      if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+        setOrientationPermission('prompt');
+      } else {
+        // If not, assume it's granted (common on Android)
+        setOrientationPermission('granted');
+      }
       return;
     }
 
     if (orientationPermission === 'granted' && userLocation) {
       calculatePositions();
+    } else if (orientationPermission === 'granted' && !userLocation) {
+      // User has granted permissions, but we are still waiting for location
+      setIsLoading(true);
+    } else {
+      setIsLoading(false);
     }
   }, [orientationPermission, userLocation, calculatePositions]);
   
@@ -102,7 +115,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     if (!mount || rendererRef.current) return; 
 
     const scene = new THREE.Scene();
-    sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 2000);
     cameraRef.current = camera;
     
@@ -132,7 +144,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
 
     const altAzToVec = (alt: number, az: number, dist: number) => {
       const altRad = THREE.MathUtils.degToRad(alt);
-      const azRad = THREE.MathUtils.degToRad(az - 90);
+      const azRad = THREE.MathUtils.degToRad(az - 90); // Adjust for coord system
       const y = dist * Math.sin(altRad);
       const planeDist = dist * Math.cos(altRad);
       const x = planeDist * Math.cos(azRad);
@@ -140,17 +152,16 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       return new THREE.Vector3(x, y, -z);
     };
 
-    // --- Sky, Sun, Moon ---
     const { sun: sunPos, moon: moonPos, isDaylight } = celestialData;
 
     if (isDaylight) {
-      scene.background = new THREE.Color(0x87CEEB);
+      scene.background = new THREE.Color(0x87CEEB); // Sky blue
       scene.add(new THREE.AmbientLight(0xffffff, 0.8));
       const sunLight = new THREE.DirectionalLight(0xffffff, 1);
       sunLight.position.copy(altAzToVec(sunPos.altitude, sunPos.azimuth, 1000));
       scene.add(sunLight);
     } else {
-      scene.background = new THREE.Color(0x0D192B);
+      scene.background = new THREE.Color(0x0D192B); // Dark blue
       scene.add(new THREE.AmbientLight(0x404040));
        const starfieldTexture = new THREE.TextureLoader().load('https://unpkg.com/three-globe@2.27.2/example/img/night-sky.png');
       const starfield = new THREE.Mesh(
@@ -184,7 +195,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       zoomableGroup.add(moon);
     }
     
-    // --- Horizon and Compass ---
     const horizonGroup = new THREE.Group();
     const horizonCircle = new THREE.Mesh(
       new THREE.RingGeometry(AR_DISTANCE - 1, AR_DISTANCE, 128),
@@ -202,9 +212,10 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     });
     scene.add(horizonGroup);
     
-    const groundGeometry = new THREE.PlaneGeometry(AR_DISTANCE * 4, AR_DISTANCE * 4);
-    const groundMaterial = new THREE.MeshBasicMaterial({ color: isDaylight ? 0x4F7942 : 0x08101d, side: THREE.DoubleSide });
-    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(AR_DISTANCE * 4, AR_DISTANCE * 4),
+      new THREE.MeshBasicMaterial({ color: isDaylight ? 0x4F7942 : 0x08101d, side: THREE.DoubleSide })
+    );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     scene.add(ground);
@@ -216,7 +227,8 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       animationFrameId = requestAnimationFrame(animate);
       if(!rendererRef.current || !cameraRef.current || !labelRendererRef.current) return;
       if (starfieldRef.current) {
-        starfieldRef.current.rotation.y += 0.0001;
+        // Tie starfield rotation to camera to keep it feeling stationary
+        starfieldRef.current.quaternion.copy(cameraRef.current.quaternion).invert();
       }
       rendererRef.current.render(scene, cameraRef.current);
       labelRendererRef.current.render(scene, cameraRef.current);
@@ -235,7 +247,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     window.addEventListener('resize', handleResize);
 
     return () => {
-       window.removeEventListener('deviceorientation', deviceOrientationHandler);
+       window.removeEventListener('deviceorientation', deviceOrientationHandler, true);
        window.removeEventListener('resize', handleResize);
        if(animationFrameId) cancelAnimationFrame(animationFrameId);
        
@@ -278,6 +290,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
 
     if (selectedSatellite && userLocation && celestialData) {
         const { latitude, longitude } = userLocation;
+        // Use a deterministic but varied pseudo-position for visualization
         const pseudoAlt = 30 + (selectedSatellite.id.charCodeAt(0) % 30);
         const pseudoAz = (selectedSatellite.id.length * 25) % 360;
 
