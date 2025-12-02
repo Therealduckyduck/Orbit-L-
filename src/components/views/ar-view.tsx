@@ -18,6 +18,7 @@ export function ArView({ selectedSatellite }: ArViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const zoomableGroupRef = useRef<THREE.Group>(new THREE.Group());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const labelRendererRef = useRef<CSS2DRenderer | null>(null);
@@ -128,6 +129,9 @@ export function ArView({ selectedSatellite }: ArViewProps) {
       div.style.fontSize = '14px';
       return new CSS2DObject(div);
     };
+    
+    const zoomableGroup = zoomableGroupRef.current;
+    scene.add(zoomableGroup);
 
     // Sun
     const sunGeometry = new THREE.SphereGeometry(5, 32, 32);
@@ -137,7 +141,7 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     const sunLabel = createLabel('Sun');
     sunLabel.position.set(0, 6, 0);
     sun.add(sunLabel);
-    scene.add(sun);
+    zoomableGroup.add(sun);
 
     // Moon
     const moonTexture = new THREE.TextureLoader().load('https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_1k.jpg');
@@ -148,7 +152,7 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     const moonLabel = createLabel('Moon');
     moonLabel.position.set(0, 3, 0);
     moon.add(moonLabel);
-    scene.add(moon);
+    zoomableGroup.add(moon);
     
     // Starfield
     const starVertices = [];
@@ -219,18 +223,18 @@ export function ArView({ selectedSatellite }: ArViewProps) {
 
   // Effect for managing satellite objects
   useEffect(() => {
-    const scene = sceneRef.current;
-    if (!scene) return;
+    const zoomableGroup = zoomableGroupRef.current;
+    if (!zoomableGroup) return;
     
     // Remove previous satellite marker
-    const previousMarker = scene.getObjectByName('satelliteMarker');
+    const previousMarker = zoomableGroup.getObjectByName('satelliteMarker');
     if (previousMarker) {
       // Clean up old label if it exists
       const oldLabel = previousMarker.children.find(child => child instanceof CSS2DObject);
       if (oldLabel) {
         previousMarker.remove(oldLabel);
       }
-       scene.remove(previousMarker);
+       zoomableGroup.remove(previousMarker);
     }
 
     if (selectedSatellite) {
@@ -254,14 +258,15 @@ export function ArView({ selectedSatellite }: ArViewProps) {
 
         // Simplified position: place it somewhere in the "sky"
         satelliteMarker.position.set(0, 10, -50);
-        scene.add(satelliteMarker);
+        zoomableGroup.add(satelliteMarker);
     }
   }, [selectedSatellite]);
 
    // Effect for zoom
    useEffect(() => {
-    if (sceneRef.current) {
-      sceneRef.current.scale.set(zoom, zoom, zoom);
+    const zoomableGroup = zoomableGroupRef.current;
+    if (zoomableGroup) {
+      zoomableGroup.scale.set(zoom, zoom, zoom);
     }
   }, [zoom]);
 
@@ -326,3 +331,5 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     </div>
   );
 }
+
+    
