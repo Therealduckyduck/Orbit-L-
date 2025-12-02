@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Satellite } from '@/lib/satellites';
 import { Button } from '@/components/ui/button';
-import { Compass, Ban, Video, VideoOff, Plus, Minus } from 'lucide-react';
+import { Compass, Ban, Video, VideoOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { ZoomControls } from './zoom-controls';
 
 type ArViewProps = {
   selectedSatellite: Satellite | null;
@@ -22,7 +23,6 @@ export function ArView({ selectedSatellite }: ArViewProps) {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const labelRendererRef = useRef<CSS2DRenderer | null>(null);
-  const controlsRef = useRef<any>(null); // For device orientation controls
 
   const [orientationPermission, setOrientationPermission] = useState<string | null>(null);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
@@ -320,16 +320,7 @@ export function ArView({ selectedSatellite }: ArViewProps) {
           </div>
       )}
       
-       <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-2">
-        <Button size="icon" variant="outline" onClick={() => handleZoom('in')} aria-label="Zoom in">
-          <Plus className="h-4 w-4" />
-        </Button>
-        <Button size="icon" variant="outline" onClick={() => handleZoom('out')} aria-label="Zoom out">
-          <Minus className="h-4 w-4" />
-        </Button>
-      </div>
+       <ZoomControls onZoom={handleZoom} className="absolute bottom-8 right-4 z-10" />
     </div>
   );
 }
-
-    

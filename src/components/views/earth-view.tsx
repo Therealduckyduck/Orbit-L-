@@ -7,8 +7,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRe
 import { getSatellitePosition } from '@/lib/orbital-mechanics';
 import type { Satellite } from '@/lib/satellites';
 import { satellites } from '@/lib/satellites';
-import { Button } from '@/components/ui/button';
-import { Plus, Minus } from 'lucide-react';
+import { ZoomControls } from './zoom-controls';
 
 type EarthViewProps = {
   selectedSatellite: Satellite | null;
@@ -17,8 +16,8 @@ type EarthViewProps = {
 };
 
 const EARTH_RADIUS = 6371; // Visual radius in the scene, not real km
-const MIN_ZOOM = 3000;
-const MAX_ZOOM = 40000;
+const MIN_ZOOM = 1500;
+const MAX_ZOOM = 50000;
 const ZOOM_SPEED = 1000;
 
 export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }: EarthViewProps) {
@@ -367,15 +366,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
   return (
     <div className="relative h-full w-full">
       <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
-      <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-2">
-        <Button size="icon" variant="outline" onClick={() => handleZoom('in')} aria-label="Zoom in">
-          <Plus className="h-4 w-4" />
-        </Button>
-        <Button size="icon" variant="outline" onClick={() => handleZoom('out')} aria-label="Zoom out">
-          <Minus className="h-4 w-4" />
-        </Button>
-      </div>
+      <ZoomControls onZoom={handleZoom} className="absolute bottom-8 right-4 z-10" />
     </div>
   );
 }
-

@@ -48,14 +48,14 @@ export function AppClient() {
         <div className="flex flex-col h-full">
           <Header view={view} setView={setView} selectedSatellite={selectedSatellite} />
           <div className="flex-1 relative">
+            <div className="absolute top-4 left-4 z-20 md:hidden">
+              <SidebarTrigger />
+            </div>
             {view === 'earth' ? (
               <EarthView onSatelliteClick={handleSelectSatellite} selectedSatellite={selectedSatellite} userLocation={userLocation} />
             ) : (
               <ArView selectedSatellite={selectedSatellite} />
             )}
-            <div className="absolute top-4 left-4 z-20">
-              <SidebarTrigger />
-            </div>
           </div>
         </div>
       </SidebarInset>

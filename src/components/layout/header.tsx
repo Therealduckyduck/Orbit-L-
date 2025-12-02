@@ -21,11 +21,9 @@ export function Header({ view, setView, selectedSatellite }: HeaderProps) {
   const handleFullscreenToggle = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen();
-      setIsFullscreen(true);
     } else {
       if (document.exitFullscreen) {
         document.exitFullscreen();
-        setIsFullscreen(false);
       }
     }
   };
@@ -72,7 +70,7 @@ export function Header({ view, setView, selectedSatellite }: HeaderProps) {
         </div>
       </div>
       
-      <div className="flex items-center gap-2 text-right">
+      <div className="flex items-center gap-2">
          <Button variant="ghost" size="icon" onClick={handleFullscreenToggle}>
           {isFullscreen ? <Shrink className="h-5 w-5" /> : <Expand className="h-5 w-5" />}
           <span className="sr-only">{isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}</span>
