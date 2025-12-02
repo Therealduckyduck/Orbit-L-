@@ -17,9 +17,9 @@ type EarthViewProps = {
 };
 
 const EARTH_RADIUS = 6371; // Visual radius in the scene, not real km
-const MIN_ZOOM = 7000;
-const MAX_ZOOM = 200000;
-const ZOOM_SPEED = 5000;
+const MIN_ZOOM = 3000;
+const MAX_ZOOM = 40000;
+const ZOOM_SPEED = 1000;
 
 export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }: EarthViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -28,6 +28,8 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
   const cameraRef = useRef<THREE.PerspectiveCamera>();
   const rendererRef = useRef<THREE.WebGLRenderer>();
   const labelRendererRef = useRef<CSS2DRenderer>();
+  const animationFrameIdRef = useRef<number>();
+  const satelliteObjectsRef = useRef<{ mesh: THREE.Mesh; satellite: Satellite, line: THREE.Line, label: CSS2DObject, arrows: THREE.Group }[]>([]);
 
 
   const handleZoom = (direction: 'in' | 'out') => {
@@ -39,7 +41,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
   useEffect(() => {
     const mount = mountRef.current;
-    if (!mount) return;
+    if (!mount || rendererRef.current) return; // Prevent re-initialization
 
     // Scene setup
     const scene = new THREE.Scene();
@@ -102,21 +104,37 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     // Satellites and Orbits
     const satelliteGroup = new THREE.Group();
     masterGroup.add(satelliteGroup);
-
-    const satelliteObjects: { mesh: THREE.Mesh; satellite: Satellite, line: THREE.Line, label: CSS2DObject }[] = [];
-    satellites.forEach(satellite => {
+    
+    satelliteObjectsRef.current = satellites.map(satellite => {
       const orbitPoints = [];
       const periodInSeconds = satellite.period * 60;
-      for (let i = 0; i <= 360; i++) {
-        const time = (i / 360) * periodInSeconds * 1000;
+      const numPoints = 360;
+      for (let i = 0; i <= numPoints; i++) {
+        const time = (i / numPoints) * periodInSeconds * 1000;
         const pos = getSatellitePosition(satellite, time);
         orbitPoints.push(pos);
       }
 
       const orbitGeometry = new THREE.BufferGeometry().setFromPoints(orbitPoints);
-      const orbitMaterial = new THREE.LineBasicMaterial({ color: 0xBE6AD9, transparent: true, opacity: 0.3 });
+      const orbitMaterial = new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.3 });
       const orbitLine = new THREE.Line(orbitGeometry, orbitMaterial);
       satelliteGroup.add(orbitLine);
+
+      // Directional Arrows
+      const arrows = new THREE.Group();
+      const arrowGeometry = new THREE.ConeGeometry(80, 200, 4);
+      const arrowMaterial = new THREE.MeshBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.5 });
+      const numArrows = 5;
+      for (let i = 0; i < numArrows; i++) {
+        const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
+        const pointIndex = Math.floor(i * (numPoints / numArrows));
+        arrow.position.copy(orbitPoints[pointIndex]);
+        const nextPoint = orbitPoints[(pointIndex + 1) % orbitPoints.length];
+        arrow.lookAt(nextPoint);
+        arrow.rotateX(Math.PI / 2); // Align cone with path
+        arrows.add(arrow);
+      }
+      satelliteGroup.add(arrows);
       
       const satGeometry = new THREE.SphereGeometry(100, 16, 16);
       const satMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -136,7 +154,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       satLabel.position.set(0, 150, 0); // Offset from satellite
       satMesh.add(satLabel);
 
-      satelliteObjects.push({ mesh: satMesh, satellite, line: orbitLine, label: satLabel });
+      return { mesh: satMesh, satellite, line: orbitLine, label: satLabel, arrows };
     });
 
     // Controls
@@ -146,11 +164,12 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
 
     const getPointerPosition = (e: MouseEvent | TouchEvent) => {
+        const target = e.target as HTMLElement;
+        const rect = target.getBoundingClientRect();
         if (e instanceof MouseEvent) {
-            return { x: e.offsetX, y: e.offsetY };
+            return { x: e.clientX - rect.left, y: e.clientY - rect.top };
         }
         if (e.touches && e.touches.length > 0) {
-            const rect = (e.target as HTMLElement).getBoundingClientRect();
             return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top };
         }
         return { x: 0, y: 0 };
@@ -212,12 +231,11 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
     const onClick = (event: MouseEvent | TouchEvent) => {
         const pos = getPointerPosition(event);
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointer.x = ((pos.x) / rect.width) * 2 - 1;
-        pointer.y = -((pos.y) / rect.height) * 2 + 1;
+        pointer.x = (pos.x / mount.clientWidth) * 2 - 1;
+        pointer.y = -(pos.y / mount.clientHeight) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
         
-        const satMeshes = satelliteObjects.map(s => s.mesh);
+        const satMeshes = satelliteObjectsRef.current.map(s => s.mesh);
         const intersects = raycaster.intersectObjects(satMeshes);
         
         if (intersects.length > 0) {
@@ -225,23 +243,31 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
         }
     }
 
-    let animationFrameId: number;
+    const clock = new THREE.Clock();
+    let arrowAnimationTime = 0;
     // Animation loop
     const animate = (time: number) => {
-      animationFrameId = requestAnimationFrame(animate);
+      animationFrameIdRef.current = requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+      arrowAnimationTime += delta;
       
-      satelliteObjects.forEach(({ mesh, satellite }) => {
-        const position = getSatellitePosition(satellite, time);
+      satelliteObjectsRef.current.forEach(({ mesh, satellite, arrows }) => {
+        const position = getSatellitePosition(satellite, Date.now());
         mesh.position.copy(position);
-      });
-      
-      satelliteObjects.forEach(({ mesh, satellite, line, label }) => {
-        const isSelected = selectedSatellite?.id === satellite.id;
-        (mesh.material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0xffffff);
-        (mesh.scale).set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
-        (line.material as THREE.LineBasicMaterial).opacity = isSelected ? 0.9 : 0.3;
-        (line.material as THREE.LineBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0x888888);
-        label.visible = isSelected;
+
+        const arrowSpeed = 50 / satellite.period;
+        arrows.children.forEach((arrow, index) => {
+            const numPoints = 360;
+            const periodInSeconds = satellite.period * 60;
+            const timeOffset = (arrowAnimationTime + (index * periodInSeconds / arrows.children.length)) * 1000;
+            const pos = getSatellitePosition(satellite, timeOffset);
+            arrow.position.copy(pos);
+
+            const nextPosTime = timeOffset + 1000; // 1 second ahead
+            const nextPos = getSatellitePosition(satellite, nextPosTime);
+            arrow.lookAt(nextPos);
+            arrow.rotateX(Math.PI / 2);
+        });
       });
 
       renderer.render(scene, camera);
@@ -251,15 +277,19 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
     // Resize handler
     const handleResize = () => {
-      camera.aspect = mount.clientWidth / mount.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(mount.clientWidth, mount.clientHeight);
-      labelRenderer.setSize(mount.clientWidth, mount.clientHeight);
+      const currentMount = mountRef.current;
+      if (!cameraRef.current || !rendererRef.current || !labelRendererRef.current || !currentMount) return;
+      cameraRef.current.aspect = currentMount.clientWidth / currentMount.clientHeight;
+      cameraRef.current.updateProjectionMatrix();
+      rendererRef.current.setSize(currentMount.clientWidth, currentMount.clientHeight);
+      labelRendererRef.current.setSize(currentMount.clientWidth, currentMount.clientHeight);
     };
     window.addEventListener('resize', handleResize);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      if (animationFrameIdRef.current) {
+        cancelAnimationFrame(animationFrameIdRef.current);
+      }
       window.removeEventListener('resize', handleResize);
       mount.removeEventListener('mousedown', onPointerDown as EventListener);
       mount.removeEventListener('mouseup', onPointerUp as EventListener);
@@ -272,31 +302,34 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
 
        // Dispose of Three.js objects
       scene.traverse(object => {
-        if (object instanceof THREE.Mesh) {
-          if (object.geometry) object.geometry.dispose();
-          if (Array.isArray(object.material)) {
-            object.material.forEach(material => material.dispose());
-          } else if (object.material) {
-            object.material.dispose();
-          }
+        if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
+          object.geometry?.dispose();
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach(material => material?.dispose());
         }
       });
-      masterGroup.clear(); // This should remove all objects from the master group
+      masterGroup.clear();
 
-      if (rendererRef.current && mount.contains(rendererRef.current.domElement)) {
-        mount.removeChild(rendererRef.current.domElement);
+      if (rendererRef.current) {
+        rendererRef.current.dispose();
+        if (mount.contains(rendererRef.current.domElement)) {
+          mount.removeChild(rendererRef.current.domElement);
+        }
+        rendererRef.current = undefined;
       }
-      renderer.dispose();
-       if (labelRendererRef.current && mount.contains(labelRendererRef.current.domElement)) {
-        mount.removeChild(labelRendererRef.current.domElement);
+       if (labelRendererRef.current) {
+        if (mount.contains(labelRendererRef.current.domElement)) {
+          mount.removeChild(labelRendererRef.current.domElement);
+        }
+        labelRendererRef.current = undefined;
       }
     };
-  }, []);
+  }, [onSatelliteClick]);
 
   useEffect(() => {
     if (userLocation && userMarkerRef.current) {
         const latRad = THREE.MathUtils.degToRad(userLocation.latitude);
-        const lonRad = THREE.MathUtils.degToRad(-userLocation.longitude); // west is positive
+        const lonRad = THREE.MathUtils.degToRad(-userLocation.longitude + 90); // Adjust for texture map and rotation
 
         const x = EARTH_RADIUS * Math.cos(latRad) * Math.cos(lonRad);
         const y = EARTH_RADIUS * Math.sin(latRad);
@@ -307,31 +340,18 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     }
   }, [userLocation]);
 
-  // Separate effect to handle satellite selection changes to avoid re-creating the entire scene
+  // Separate effect to handle satellite selection changes
   useEffect(() => {
-    const masterGroup = masterGroupRef.current;
-    const satelliteGroup = masterGroup.children.find(child => child instanceof THREE.Group && child.children.some(c => c.userData.satellite));
-    
-    if (satelliteGroup) {
-      satelliteGroup.children.forEach(child => {
-        if (child instanceof THREE.Line) {
-          const line = child as THREE.Line;
-          const satObject = masterGroup.children.find(c => c instanceof THREE.Mesh && c.userData.satellite && c.userData.satellite.id === (line.userData.satelliteId as string));
-          if (satObject) {
-            const isSelected = selectedSatellite?.id === (satObject as any).userData.satellite.id;
-             (line.material as THREE.LineBasicMaterial).opacity = isSelected ? 0.9 : 0.3;
-             (line.material as THREE.LineBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0x888888);
-          }
-        } else if (child instanceof THREE.Mesh && child.userData.satellite) {
-            const mesh = child as THREE.Mesh;
-            const isSelected = selectedSatellite?.id === mesh.userData.satellite.id;
-            (mesh.material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0xffffff);
-            mesh.scale.set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
-            const label = mesh.children[0] as CSS2DObject;
-            if(label) label.visible = isSelected;
-        }
-      });
-    }
+    satelliteObjectsRef.current.forEach(({ mesh, satellite, line, label, arrows }) => {
+      const isSelected = selectedSatellite?.id === satellite.id;
+      (mesh.material as THREE.MeshBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0xffffff);
+      (mesh.scale).set(isSelected ? 2 : 1, isSelected ? 2 : 1, isSelected ? 2 : 1);
+      (line.material as THREE.LineBasicMaterial).opacity = isSelected ? 0.9 : 0.3;
+      (line.material as THREE.LineBasicMaterial).color.set(isSelected ? 0xBE6AD9 : 0x888888);
+      (arrows.children[0] as THREE.Mesh).material = new THREE.MeshBasicMaterial({ color: isSelected ? 0xBE6AD9 : 0x888888, transparent: true, opacity: 0.5 });
+      arrows.visible = isSelected;
+      label.visible = isSelected;
+    });
   }, [selectedSatellite]);
 
 

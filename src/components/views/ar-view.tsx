@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Satellite } from '@/lib/satellites';
@@ -19,6 +19,10 @@ export function ArView({ selectedSatellite }: ArViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const labelRendererRef = useRef<CSS2DRenderer | null>(null);
+  const controlsRef = useRef<any>(null); // For device orientation controls
+
   const [orientationPermission, setOrientationPermission] = useState<string | null>(null);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const { toast } = useToast();
@@ -38,10 +42,11 @@ export function ArView({ selectedSatellite }: ArViewProps) {
           });
         }
       } catch (error) {
+        console.error('Orientation permission error:', error);
         setOrientationPermission('denied');
       }
     } else {
-      // For browsers/devices that don't require explicit permission
+      // For non-iOS 13+ browsers, we assume it's granted if the event fires
       setOrientationPermission('granted');
     }
 
@@ -72,12 +77,26 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     });
   }
 
+  const deviceOrientationHandler = useCallback((event: DeviceOrientationEvent) => {
+    if (!cameraRef.current) return;
+    const { alpha, beta, gamma } = event;
+    if (alpha == null || beta == null || gamma == null) return;
+    
+    const alphaRad = THREE.MathUtils.degToRad(alpha);
+    const betaRad = THREE.MathUtils.degToRad(beta);
+    const gammaRad = THREE.MathUtils.degToRad(gamma);
+
+    // 'YXZ' order is recommended for mobile devices
+    cameraRef.current.rotation.set(betaRad, alphaRad, -gammaRad, 'YXZ');
+  }, []);
+
+
   // Effect for permissions and basic setup
   useEffect(() => {
     if (orientationPermission !== 'granted' || hasCameraPermission !== true) return;
 
     const mount = mountRef.current;
-    if (!mount) return;
+    if (!mount || rendererRef.current) return; // Prevent re-initialization
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
@@ -88,6 +107,7 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
 
     const labelRenderer = new CSS2DRenderer();
     labelRenderer.setSize(mount.clientWidth, mount.clientHeight);
@@ -95,6 +115,7 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     labelRenderer.domElement.style.top = '0px';
     labelRenderer.domElement.style.pointerEvents = 'none';
     mount.appendChild(labelRenderer.domElement);
+    labelRendererRef.current = labelRenderer;
 
     const createLabel = (text: string) => {
       const div = document.createElement('div');
@@ -143,18 +164,6 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     const stars = new THREE.Points(starGeometry, starMaterial);
     scene.add(stars);
     
-    const deviceOrientationHandler = (event: DeviceOrientationEvent) => {
-      if (!cameraRef.current) return;
-      const { alpha, beta, gamma } = event;
-      if (alpha == null || beta == null || gamma == null) return;
-      
-      const alphaRad = THREE.MathUtils.degToRad(alpha);
-      const betaRad = THREE.MathUtils.degToRad(beta);
-      const gammaRad = THREE.MathUtils.degToRad(gamma);
-
-      cameraRef.current.rotation.set(betaRad, alphaRad, -gammaRad, 'YXZ');
-    };
-
     window.addEventListener('deviceorientation', deviceOrientationHandler, true);
     
     let animationFrameId: number;
@@ -167,11 +176,12 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     animate();
 
     const handleResize = () => {
-        if (!cameraRef.current) return;
-        cameraRef.current.aspect = mount.clientWidth / mount.clientHeight;
+        const currentMount = mountRef.current;
+        if (!cameraRef.current || !rendererRef.current || !labelRendererRef.current || !currentMount) return;
+        cameraRef.current.aspect = currentMount.clientWidth / currentMount.clientHeight;
         cameraRef.current.updateProjectionMatrix();
-        renderer.setSize(mount.clientWidth, mount.clientHeight);
-        labelRenderer.setSize(mount.clientWidth, mount.clientHeight);
+        rendererRef.current.setSize(currentMount.clientWidth, currentMount.clientHeight);
+        labelRendererRef.current.setSize(currentMount.clientWidth, currentMount.clientHeight);
     }
     
     window.addEventListener('resize', handleResize);
@@ -181,32 +191,31 @@ export function ArView({ selectedSatellite }: ArViewProps) {
       window.removeEventListener('deviceorientation', deviceOrientationHandler, true);
       window.removeEventListener('resize', handleResize);
 
-      // Dispose of Three.js objects
-      scene.traverse(object => {
+      const currentScene = sceneRef.current;
+      currentScene?.traverse(object => {
         if (object instanceof THREE.Mesh) {
-          if (object.geometry) {
-            object.geometry.dispose();
-          }
-          if (Array.isArray(object.material)) {
-            object.material.forEach(material => material.dispose());
-          } else {
-            object.material.dispose();
-          }
+          object.geometry?.dispose();
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach(material => material?.dispose());
         }
       });
 
-      if (mount) {
-        while (mount.firstChild) {
-            mount.removeChild(mount.firstChild);
-        }
+      const currentMount = mountRef.current;
+      if (currentMount) {
+          while (currentMount.firstChild) {
+              currentMount.removeChild(currentMount.firstChild);
+          }
       }
-      renderer.dispose();
+      
+      rendererRef.current?.dispose();
+      rendererRef.current = null;
+      labelRendererRef.current = null;
       
       if (videoRef.current && videoRef.current.srcObject) {
         (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
       }
     };
-  }, [orientationPermission, hasCameraPermission]);
+  }, [orientationPermission, hasCameraPermission, deviceOrientationHandler]);
 
   // Effect for managing satellite objects
   useEffect(() => {
@@ -216,12 +225,12 @@ export function ArView({ selectedSatellite }: ArViewProps) {
     // Remove previous satellite marker
     const previousMarker = scene.getObjectByName('satelliteMarker');
     if (previousMarker) {
-      scene.remove(previousMarker);
-       // Clean up old label if it exists
+      // Clean up old label if it exists
       const oldLabel = previousMarker.children.find(child => child instanceof CSS2DObject);
       if (oldLabel) {
         previousMarker.remove(oldLabel);
       }
+       scene.remove(previousMarker);
     }
 
     if (selectedSatellite) {

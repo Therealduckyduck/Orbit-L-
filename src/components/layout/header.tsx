@@ -1,11 +1,13 @@
+
 "use client";
 
 import type { Dispatch, SetStateAction } from 'react';
 import { Button } from '@/components/ui/button';
-import { Globe, View } from 'lucide-react';
+import { Globe, View, Expand, Shrink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Satellite } from '@/lib/satellites';
 import { SidebarTrigger } from '../ui/sidebar';
+import { useState, useEffect } from 'react';
 
 type HeaderProps = {
   view: 'earth' | 'ar';
@@ -14,6 +16,28 @@ type HeaderProps = {
 };
 
 export function Header({ view, setView, selectedSatellite }: HeaderProps) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const handleFullscreenToggle = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen();
+      setIsFullscreen(true);
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+        setIsFullscreen(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
   return (
     <header className="relative z-10 flex h-16 items-center justify-between border-b border-border bg-background/50 px-4 backdrop-blur-sm sm:px-6">
       <div className="flex items-center gap-4">
@@ -48,13 +72,19 @@ export function Header({ view, setView, selectedSatellite }: HeaderProps) {
         </div>
       </div>
       
-      <div className="hidden items-center gap-2 text-right md:flex">
-        {selectedSatellite && (
-          <div>
-            <p className="font-semibold">{selectedSatellite.name}</p>
-            <p className="text-sm text-muted-foreground">{selectedSatellite.orbitType}</p>
-          </div>
-        )}
+      <div className="flex items-center gap-2 text-right">
+         <Button variant="ghost" size="icon" onClick={handleFullscreenToggle}>
+          {isFullscreen ? <Shrink className="h-5 w-5" /> : <Expand className="h-5 w-5" />}
+          <span className="sr-only">{isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}</span>
+        </Button>
+        <div className="hidden items-center gap-2 text-right md:flex">
+          {selectedSatellite && (
+            <div>
+              <p className="font-semibold">{selectedSatellite.name}</p>
+              <p className="text-sm text-muted-foreground">{selectedSatellite.orbitType}</p>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
