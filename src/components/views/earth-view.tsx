@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { getSatellitePosition } from '@/lib/orbital-mechanics';
 import type { Satellite } from '@/lib/satellites';
 import { satellites } from '@/lib/satellites';
+import { Button } from '@/components/ui/button';
+import { Plus, Minus } from 'lucide-react';
 
 type EarthViewProps = {
   selectedSatellite: Satellite | null;
@@ -14,12 +16,22 @@ type EarthViewProps = {
 };
 
 const EARTH_RADIUS = 6371; // Visual radius in the scene, not real km
+const MIN_ZOOM = 7000;
+const MAX_ZOOM = 200000;
+const ZOOM_SPEED = 5000;
 
 export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }: EarthViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const userMarkerRef = useRef<THREE.Mesh>();
   const masterGroupRef = useRef<THREE.Group>(new THREE.Group());
+  const cameraRef = useRef<THREE.PerspectiveCamera>();
 
+  const handleZoom = (direction: 'in' | 'out') => {
+    if (cameraRef.current) {
+      const newZ = cameraRef.current.position.z + (direction === 'in' ? -ZOOM_SPEED : ZOOM_SPEED);
+      cameraRef.current.position.z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZ));
+    }
+  };
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -29,6 +41,7 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 100000);
     camera.position.z = 15000;
+    cameraRef.current = camera;
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
@@ -149,8 +162,8 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
       previousMousePosition = pos;
     };
     const onWheel = (e: WheelEvent) => {
-        camera.position.z += e.deltaY * 20;
-        camera.position.z = Math.max(7000, Math.min(100000, camera.position.z));
+        const newZ = camera.position.z + e.deltaY * 20;
+        camera.position.z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZ));
     };
     
     mount.addEventListener('mousedown', onPointerDown as EventListener);
@@ -244,7 +257,17 @@ export function EarthView({ selectedSatellite, onSatelliteClick, userLocation }:
   }, [userLocation]);
 
 
-  return <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+      <div className="absolute bottom-4 right-4 z-10 flex flex-col gap-2">
+        <Button size="icon" variant="outline" onClick={() => handleZoom('in')} aria-label="Zoom in">
+          <Plus className="h-4 w-4" />
+        </Button>
+        <Button size="icon" variant="outline" onClick={() => handleZoom('out')} aria-label="Zoom out">
+          <Minus className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  );
 }
-
-    
