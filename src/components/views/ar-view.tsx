@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Compass, Ban, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ZoomControls } from './zoom-controls';
+import { CelestialInfoOverlay } from './celestial-info-overlay';
 
 type ArViewProps = {
   selectedSatellite: Satellite | null;
@@ -361,13 +362,15 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       `}</style>
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
       
+      <CelestialInfoOverlay celestialData={celestialData} />
+      
       {!selectedSatellite && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center">
               <p className="inline-block rounded-full bg-background/50 px-4 py-2 text-foreground/80 backdrop-blur-sm">Select a satellite to begin tracking</p>
           </div>
       )}
       
-       <ZoomControls onZoom={handleZoom} className="absolute bottom-8 right-4 z-10" />
+       <ZoomControls onZoom={handleZoom} className="absolute bottom-24 right-4 z-10" />
     </div>
   );
 }
