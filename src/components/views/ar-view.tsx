@@ -7,9 +7,8 @@ import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRe
 import type { Satellite } from '@/lib/satellites';
 import { getCelestialPositions, CelestialPositions } from '@/lib/celestial-mechanics';
 import { Button } from '@/components/ui/button';
-import { Compass, Ban, Video, VideoOff, Loader2 } from 'lucide-react';
+import { Compass, Ban, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { ZoomControls } from './zoom-controls';
 
 type ArViewProps = {
@@ -21,7 +20,6 @@ const AR_DISTANCE = 500;
 
 export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const zoomableGroupRef = useRef<THREE.Group>(new THREE.Group());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -29,7 +27,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
   const labelRendererRef = useRef<CSS2DRenderer | null>(null);
 
   const [orientationPermission, setOrientationPermission] = useState<'granted' | 'denied' | 'prompt' | null>(null);
-  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const [celestialData, setCelestialData] = useState<CelestialPositions | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -56,24 +53,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     } else {
       // For non-iOS 13+ browsers, we assume it's granted if the event fires
       setOrientationPermission('granted');
-    }
-
-    // Request camera permission
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        setHasCameraPermission(true);
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-      } catch (error)        {
-        setHasCameraPermission(false);
-         toast({
-          variant: 'destructive',
-          title: 'Camera Access Denied',
-          description: 'Please enable camera permissions in your browser settings.',
-        });
-      }
     }
   };
 
@@ -106,7 +85,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
   }, []);
 
   useEffect(() => {
-    if (orientationPermission === null || hasCameraPermission === null) {
+    if (orientationPermission === null) {
       setIsLoading(false);
       setOrientationPermission('prompt');
       return;
@@ -115,15 +94,16 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     if (orientationPermission === 'granted' && userLocation) {
       calculatePositions();
     }
-  }, [orientationPermission, hasCameraPermission, userLocation, calculatePositions]);
+  }, [orientationPermission, userLocation, calculatePositions]);
   
   useEffect(() => {
-    if (orientationPermission !== 'granted' || hasCameraPermission !== true || !celestialData) return;
+    if (orientationPermission !== 'granted' || !celestialData) return;
 
     const mount = mountRef.current;
     if (!mount || rendererRef.current) return; 
 
     const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0D192B); // Deep space blue
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 2000);
     cameraRef.current = camera;
@@ -133,7 +113,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     scene.add(deviceControls);
     deviceControls.add(camera);
     
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
@@ -195,7 +175,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     const horizonGroup = new THREE.Group();
     const horizonCircle = new THREE.Mesh(
       new THREE.RingGeometry(AR_DISTANCE - 1, AR_DISTANCE, 128),
-      new THREE.MeshBasicMaterial({ color: 0x00ff00, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+      new THREE.MeshBasicMaterial({ color: 0xBE6AD9, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
     );
     horizonCircle.rotation.x = Math.PI / 2;
     horizonGroup.add(horizonCircle);
@@ -209,22 +189,63 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     });
     scene.add(horizonGroup);
     
+    // Add a ground plane
+    const groundGeometry = new THREE.PlaneGeometry(AR_DISTANCE * 4, AR_DISTANCE * 4);
+    const groundMaterial = new THREE.MeshBasicMaterial({ color: 0x08101d, side: THREE.DoubleSide });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -1;
+    scene.add(ground);
+    
     window.addEventListener('deviceorientation', deviceOrientationHandler, true);
     
     let animationFrameId: number;
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
-      renderer.render(scene, camera);
-      labelRenderer.render(scene, camera);
+      if(!rendererRef.current || !cameraRef.current || !labelRendererRef.current) return;
+      rendererRef.current.render(scene, cameraRef.current);
+      labelRendererRef.current.render(scene, cameraRef.current);
     };
 
     animate();
 
-    const handleResize = () => { /* ... (resizing logic as before) ... */ };
+    const handleResize = () => {
+        if (!mount || !cameraRef.current || !rendererRef.current || !labelRendererRef.current) return;
+        const { clientWidth, clientHeight } = mount;
+        cameraRef.current.aspect = clientWidth / clientHeight;
+        cameraRef.current.updateProjectionMatrix();
+        rendererRef.current.setSize(clientWidth, clientHeight);
+        labelRendererRef.current.setSize(clientWidth, clientHeight);
+    };
     window.addEventListener('resize', handleResize);
 
     return () => {
-       // Cleanup logic as before
+       window.removeEventListener('deviceorientation', deviceOrientationHandler);
+       window.removeEventListener('resize', handleResize);
+       if(animationFrameId) cancelAnimationFrame(animationFrameId);
+       
+       scene.traverse(object => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          if (Array.isArray(object.material)) {
+            object.material.forEach(material => material.dispose());
+          } else {
+            object.material.dispose();
+          }
+        }
+      });
+      zoomableGroupRef.current.clear();
+      scene.clear();
+       
+       if (rendererRef.current?.domElement && mount.contains(rendererRef.current.domElement)) {
+         mount.removeChild(rendererRef.current.domElement);
+       }
+       if (labelRendererRef.current?.domElement && mount.contains(labelRendererRef.current.domElement)) {
+         mount.removeChild(labelRendererRef.current.domElement);
+       }
+       rendererRef.current?.dispose();
+       rendererRef.current = null;
+       labelRendererRef.current = null;
     };
   }, [celestialData, deviceOrientationHandler]);
 
@@ -293,24 +314,22 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
         <Compass className="h-16 w-16 text-accent" />
         <h2 className="text-2xl font-bold">Augmented Reality Sky View</h2>
         <p className="max-w-md text-muted-foreground">
-          This feature requires access to your device's camera and orientation sensors to overlay celestial data on your screen.
+          This feature requires access to your device's orientation sensors to overlay celestial data on your screen.
         </p>
-        <Button onClick={requestPermissions}><Video className="mr-2"/>Enable AR View</Button>
+        <Button onClick={requestPermissions}>Enable AR View</Button>
       </div>
     );
   }
 
-  if (orientationPermission === 'denied' || hasCameraPermission === false) {
+  if (orientationPermission === 'denied') {
     return (
        <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-background p-4 text-center">
         <Ban className="h-16 w-16 text-destructive" />
         <h2 className="text-2xl font-bold">Permissions Denied</h2>
         <p className="max-w-md text-muted-foreground">
-          { hasCameraPermission === false && "Access to device camera was denied. "}
-          { orientationPermission === 'denied' && "Access to device orientation was denied. "}
-          The AR view cannot be enabled. You can grant permissions in your browser or device settings.
+          Access to device orientation was denied. The AR view cannot be enabled. You can grant permissions in your browser or device settings.
         </p>
-         <Button onClick={requestPermissions}><VideoOff className="mr-2"/>Try Again</Button>
+         <Button onClick={requestPermissions}>Try Again</Button>
       </div>
     );
   }
@@ -328,26 +347,14 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
           white-space: nowrap;
         }
         .ar-compass-label {
-           color: #0f0;
+           color: #BE6AD9;
            font-size: 18px;
            font-weight: bold;
            text-shadow: 1px 1px 3px black;
         }
       `}</style>
-       {hasCameraPermission && <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" autoPlay muted playsInline />}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
       
-       {!hasCameraPermission && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black">
-              <Alert variant="destructive" className="w-auto">
-                <AlertTitle>Camera Not Available</AlertTitle>
-                <AlertDescription>
-                  Displaying sky data without camera overlay.
-                </AlertDescription>
-              </Alert>
-          </div>
-       )}
-
       {!selectedSatellite && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center">
               <p className="inline-block rounded-full bg-background/50 px-4 py-2 text-foreground/80 backdrop-blur-sm">Select a satellite to begin tracking</p>
