@@ -7,7 +7,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRe
 import type { Satellite } from '@/lib/satellites';
 import { getCelestialPositions, CelestialPositions } from '@/lib/celestial-mechanics';
 import { Button } from '@/components/ui/button';
-import { Compass, Ban, Loader2 } from 'lucide-react';
+import { Compass, Ban, Loader2, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ZoomControls } from './zoom-controls';
 import { CelestialInfoOverlay } from './celestial-info-overlay';
@@ -15,6 +15,7 @@ import { CelestialInfoOverlay } from './celestial-info-overlay';
 type ArViewProps = {
   selectedSatellite: Satellite | null;
   userLocation: { latitude: number; longitude: number } | null;
+  isManualControl?: boolean;
 };
 
 const AR_DISTANCE = 500;
@@ -55,10 +56,11 @@ const disposeObject = (object: THREE.Object3D) => {
 };
 
 
-export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
+export function ArView({ selectedSatellite, userLocation, isManualControl = false }: ArViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const zoomableGroupRef = useRef<THREE.Group>(new THREE.Group());
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const labelRendererRef = useRef<CSS2DRenderer | null>(null);
   const animationFrameIdRef = useRef<number | null>(null);
@@ -137,11 +139,23 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     });
   }, []);
 
+  const handleManualPan = (dx: number, dy: number) => {
+    if (cameraRef.current) {
+      const euler = new THREE.Euler().setFromQuaternion(cameraRef.current.quaternion, 'YXZ');
+      euler.y -= dx * 0.01;
+      euler.x -= dy * 0.01;
+      euler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.x));
+      cameraRef.current.quaternion.setFromEuler(euler);
+    }
+  };
+
   useEffect(() => {
     const initPermission = () => {
       if (typeof window !== 'undefined') {
         setIsLoading(true);
-        if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+        if (isManualControl) {
+          setOrientationPermission('granted');
+        } else if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
           setOrientationPermission('prompt');
         } else if (window.DeviceOrientationEvent) {
           setOrientationPermission('granted');
@@ -158,7 +172,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     };
 
     initPermission();
-  }, [toast]);
+  }, [toast, isManualControl]);
 
   useEffect(() => {
     if (orientationPermission === 'granted' && userLocation) {
@@ -196,7 +210,6 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       mesh.add(sunLight);
     } else { // moon
       const geometry = new THREE.SphereGeometry(2, 32, 32);
-      // Use MeshStandardMaterial to react to light for phases
       const material = new THREE.MeshStandardMaterial({ 
         map: textureLoaderRef.current?.load('https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_1k.jpg'),
         roughness: 0.9,
@@ -227,6 +240,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     const scene = new THREE.Scene();
     sceneRef.current = scene;
     const camera = new THREE.PerspectiveCamera(75, mount.clientWidth / mount.clientHeight, 0.1, 2000);
+    cameraRef.current = camera;
     
     const renderer = new THREE.WebGLRenderer({ 
       antialias: true, 
@@ -258,7 +272,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       scene.add(new THREE.AmbientLight(0xffffff, 0.8));
     } else {
       scene.background = new THREE.Color(0x0D192B);
-      scene.add(new THREE.AmbientLight(0x404040, 0.5)); // Reduced ambient for night
+      scene.add(new THREE.AmbientLight(0x404040, 0.5));
       if (textureLoaderRef.current) {
         textureLoaderRef.current.load(
           'https://unpkg.com/three-globe@2.27.2/example/img/night-sky.png',
@@ -308,6 +322,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     scene.add(ground);
     
     const deviceOrientationHandler = (event: DeviceOrientationEvent) => {
+      if (isManualControl) return;
       const { alpha, beta, gamma } = event;
       if (alpha == null || beta == null || gamma == null) return;
       
@@ -362,7 +377,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       labelRenderer.domElement.innerHTML = '';
       sceneRef.current = null;
     };
-  }, [celestialData, orientationPermission, createCelestialBody, altAzToVec]);
+  }, [celestialData, orientationPermission, createCelestialBody, altAzToVec, isManualControl]);
 
   // Update satellite marker effect
   useEffect(() => {
@@ -473,6 +488,23 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
         onZoom={handleZoom} 
         className="absolute bottom-24 right-4 z-10" 
       />
+
+      {isManualControl && (
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 grid grid-cols-3 grid-rows-3 w-36 h-36">
+          <Button variant="outline" className="col-start-2 row-start-1" onClick={() => handleManualPan(0, 1)}>
+            <ArrowUp />
+          </Button>
+          <Button variant="outline" className="col-start-1 row-start-2" onClick={() => handleManualPan(-1, 0)}>
+            <ArrowLeft />
+          </Button>
+          <Button variant="outline" className="col-start-3 row-start-2" onClick={() => handleManualPan(1, 0)}>
+            <ArrowRight />
+          </Button>
+          <Button variant="outline" className="col-start-2 row-start-3" onClick={() => handleManualPan(0, -1)}>
+            <ArrowDown />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

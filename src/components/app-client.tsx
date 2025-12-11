@@ -11,6 +11,7 @@ import { SatelliteList } from '@/components/satellite-list';
 import { SatelliteInfoPanel } from '@/components/ui/satellite-info-panel';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Loader2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
 export function AppClient() {
   const [view, setView] = useState<'earth' | 'ar'>('earth');
@@ -18,6 +19,8 @@ export function AppClient() {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [userLocation, setUserLocation] = useState<{ latitude: number, longitude: number } | null>(null);
   const [isLoadingLocation, setIsLoadingLocation] = useState(true);
+  const [isManualControl, setIsManualControl] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     navigator.geolocation.getCurrentPosition(
@@ -26,16 +29,22 @@ export function AppClient() {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         });
+        setIsManualControl(false);
         setIsLoadingLocation(false);
       },
       () => {
-        console.warn('Could not get user location. Defaulting to Greenwich.');
+        toast({
+          variant: 'destructive',
+          title: 'Location Access Denied',
+          description: 'AR view will use manual controls. Defaulting to Greenwich.',
+        });
         // Default to Greenwich, London
         setUserLocation({ latitude: 51.4779, longitude: -0.0015 });
+        setIsManualControl(true);
         setIsLoadingLocation(false);
       }
     );
-  }, []);
+  }, [toast]);
   
   const handleSelectSatellite = (satellite: Satellite) => {
     setSelectedSatellite(satellite);
@@ -64,7 +73,7 @@ export function AppClient() {
             {view === 'earth' ? (
               <EarthView onSatelliteClick={handleSelectSatellite} selectedSatellite={selectedSatellite} userLocation={userLocation} />
             ) : (
-              <ArView selectedSatellite={selectedSatellite} userLocation={userLocation} />
+              <ArView selectedSatellite={selectedSatellite} userLocation={userLocation} isManualControl={isManualControl} />
             )}
           </div>
         </div>
