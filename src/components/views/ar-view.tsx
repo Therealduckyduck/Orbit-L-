@@ -47,9 +47,10 @@ const disposeObject = (object: THREE.Object3D) => {
     }
 
     // Recursively clear children
-    while(object.children.length > 0){
-        disposeObject(object.children[0])
-        object.remove(object.children[0]);
+    while (object.children.length > 0) {
+        const child = object.children[0];
+        object.remove(child); // Remove first
+        disposeObject(child); // Then dispose
     }
 };
 
@@ -138,8 +139,8 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
 
   useEffect(() => {
     const initPermission = () => {
-      setIsLoading(true);
       if (typeof window !== 'undefined') {
+        setIsLoading(true);
         if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
           setOrientationPermission('prompt');
         } else if (window.DeviceOrientationEvent) {
@@ -152,8 +153,8 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
             description: 'Your device does not support orientation sensors.',
           });
         }
+        setIsLoading(false);
       }
-      setIsLoading(false);
     };
 
     initPermission();
@@ -191,10 +192,15 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       const geometry = new THREE.SphereGeometry(5, 32, 32);
       const material = new THREE.MeshBasicMaterial({ color: 0xffff00, fog: false });
       mesh = new THREE.Mesh(geometry, material);
-    } else {
+      const sunLight = new THREE.PointLight(0xffffff, 3, AR_DISTANCE * 4);
+      mesh.add(sunLight);
+    } else { // moon
       const geometry = new THREE.SphereGeometry(2, 32, 32);
-      const material = new THREE.MeshBasicMaterial({ 
-        map: textureLoaderRef.current?.load('https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_1k.jpg')
+      // Use MeshStandardMaterial to react to light for phases
+      const material = new THREE.MeshStandardMaterial({ 
+        map: textureLoaderRef.current?.load('https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_1k.jpg'),
+        roughness: 0.9,
+        metalness: 0.1
       });
       mesh = new THREE.Mesh(geometry, material);
     }
@@ -203,7 +209,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
     
     const labelDiv = document.createElement('div');
     labelDiv.className = 'ar-label';
-    labelDiv.textContent = type === 'sun' ? 'Sun' : 'Moon';
+    labelDiv.textContent = type.charAt(0).toUpperCase() + type.slice(1);
     const label = new CSS2DObject(labelDiv);
     label.position.set(0, type === 'sun' ? 7 : 4, 0);
     mesh.add(label);
@@ -252,7 +258,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       scene.add(new THREE.AmbientLight(0xffffff, 0.8));
     } else {
       scene.background = new THREE.Color(0x0D192B);
-      scene.add(new THREE.AmbientLight(0x404040));
+      scene.add(new THREE.AmbientLight(0x404040, 0.5)); // Reduced ambient for night
       if (textureLoaderRef.current) {
         textureLoaderRef.current.load(
           'https://unpkg.com/three-globe@2.27.2/example/img/night-sky.png',
@@ -369,7 +375,7 @@ export function ArView({ selectedSatellite, userLocation }: ArViewProps) {
       zoomableGroup.remove(previousMarker);
     }
 
-    if (selectedSatellite && userLocation) {
+    if (selectedSatellite && !selectedSatellite.isMoon && userLocation) {
       const pseudoAlt = 30 + (selectedSatellite.id.charCodeAt(0) % 30);
       const pseudoAz = (selectedSatellite.id.length * 25) % 360;
 

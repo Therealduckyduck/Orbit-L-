@@ -1,7 +1,7 @@
 import type { ComponentType, SVGProps } from 'react';
 import {
   SdoIcon, SolarOrbiterIcon, SohoIcon, IrisIcon, AceIcon,
-  WindIcon, HinodeIcon, LascoIcon, CcorIcon, JwstIcon
+  WindIcon, HinodeIcon, LascoIcon, CcorIcon, JwstIcon, MoonIcon
 } from '@/components/icons/satellite-icons';
 
 export type Satellite = {
@@ -15,9 +15,22 @@ export type Satellite = {
   inclination: number; // degrees
   period: number; // minutes
   eccentricity: number;
+  isMoon?: boolean;
 };
 
 export const satellites: Satellite[] = [
+  {
+    id: 'moon',
+    name: 'The Moon',
+    description: 'Earth\'s only natural satellite. Its position in the sky and phase are determined by its orbit around Earth and the Sun\'s illumination.',
+    orbitType: 'Natural Satellite',
+    icon: MoonIcon,
+    altitude: 384400,
+    inclination: 5.1,
+    period: 40320, // ~28 days
+    eccentricity: 0.0549,
+    isMoon: true,
+  },
   {
     id: 'sdo',
     name: 'SDO',
