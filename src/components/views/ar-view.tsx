@@ -77,7 +77,7 @@ export function ArView({ selectedSatellite, userLocation, isManualControl = fals
     if (typeof window === 'undefined') return;
     
     // Check if device orientation is supported
-    if (!window.DeviceOrientationEvent) {
+    if (!('DeviceOrientationEvent' in window)) {
       toast({
         variant: 'destructive',
         title: 'Device Not Supported',
@@ -151,24 +151,26 @@ export function ArView({ selectedSatellite, userLocation, isManualControl = fals
 
   useEffect(() => {
     const initPermission = () => {
-      if (typeof window !== 'undefined') {
-        setIsLoading(true);
-        if (isManualControl) {
-          setOrientationPermission('granted');
-        } else if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+      if (typeof window === 'undefined') return;
+
+      setIsLoading(true);
+      if (isManualControl) {
+        setOrientationPermission('granted');
+      } else if ('DeviceOrientationEvent' in window) {
+        if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
           setOrientationPermission('prompt');
-        } else if (window.DeviceOrientationEvent) {
-          setOrientationPermission('granted');
         } else {
-          setOrientationPermission('denied');
-          toast({
-            variant: 'destructive',
-            title: 'Device Not Supported',
-            description: 'Your device does not support orientation sensors.',
-          });
+          setOrientationPermission('granted');
         }
-        setIsLoading(false);
+      } else {
+        setOrientationPermission('denied');
+        toast({
+          variant: 'destructive',
+          title: 'Device Not Supported',
+          description: 'Your device does not support orientation sensors.',
+        });
       }
+      setIsLoading(false);
     };
 
     initPermission();
@@ -322,7 +324,7 @@ export function ArView({ selectedSatellite, userLocation, isManualControl = fals
     scene.add(ground);
     
     const deviceOrientationHandler = (event: DeviceOrientationEvent) => {
-      if (isManualControl) return;
+      if (isManualControl) return; // Ignore sensor data in manual mode
       const { alpha, beta, gamma } = event;
       if (alpha == null || beta == null || gamma == null) return;
       
@@ -334,7 +336,10 @@ export function ArView({ selectedSatellite, userLocation, isManualControl = fals
       camera.quaternion.setFromEuler(euler);
     };
     
-    window.addEventListener('deviceorientation', deviceOrientationHandler, true);
+    // Only add listener if not in manual mode
+    if (!isManualControl) {
+        window.addEventListener('deviceorientation', deviceOrientationHandler, true);
+    }
     
     const animate = () => {
       animationFrameIdRef.current = requestAnimationFrame(animate);
@@ -354,13 +359,18 @@ export function ArView({ selectedSatellite, userLocation, isManualControl = fals
     window.addEventListener('resize', handleResize);
     
     return () => {
-      window.removeEventListener('deviceorientation', deviceOrientationHandler, true);
+      if (!isManualControl) {
+        window.removeEventListener('deviceorientation', deviceOrientationHandler, true);
+      }
       window.removeEventListener('resize', handleResize);
       
       if (animationFrameIdRef.current) {
         cancelAnimationFrame(animationFrameIdRef.current);
         animationFrameIdRef.current = null;
       }
+
+      scene.clear();
+      renderer.dispose();
       
       if (renderer && mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
@@ -368,13 +378,9 @@ export function ArView({ selectedSatellite, userLocation, isManualControl = fals
       if (labelRenderer && mount.contains(labelRenderer.domElement)) {
         mount.removeChild(labelRenderer.domElement);
       }
-      
-      if(scene) {
-        scene.traverse(disposeObject);
-        scene.clear();
-      }
-      renderer.dispose();
       labelRenderer.domElement.innerHTML = '';
+      
+      scene.traverse(disposeObject);
       sceneRef.current = null;
     };
   }, [celestialData, orientationPermission, createCelestialBody, altAzToVec, isManualControl]);
@@ -436,7 +442,7 @@ export function ArView({ selectedSatellite, userLocation, isManualControl = fals
     );
   }
 
-  if (orientationPermission === 'denied') {
+  if (orientationPermission === 'denied' && !isManualControl) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-4 bg-background p-4 text-center">
         <Ban className="h-16 w-16 text-destructive" />
